@@ -1157,6 +1157,7 @@ function Get-Session-Help {
     ".api                                      $(L10n-zh-Hans "session_help.api 查看接口风格适配层自检信息")"
     ".term                                      $(L10n-zh-Hans "session_help.term 查看终端尺寸探测来源（/dev/tty、stdin、tput、COLUMNS）")"
     ".logo <preview|off|mode|file>?            $(L10n-zh-Hans "session_help.logo 自定义 logo（预览/恢复内置/色彩模式/文件）")"
+    ".skill <list|reload|show>? <name>?        $(L10n-zh-Hans "session_help.skill 技能：列出 / 重新扫描 / 预览 / 加载")"
   )
 
   declare -A CHAT_HRLP_MSG=(
@@ -1180,8 +1181,8 @@ function Get-Session-Help {
        ['mcp']="$(L10n-zh-Hans "session_help.msg.mcp 用法: .mcp\n 展示已加载的 MCP server、PID 与工具数量")"
        ['api']="$(L10n-zh-Hans "session_help.msg.api 用法: .api\n 展示当前接口风格（chat/responses）、请求地址与实现状态")"
        ['term']="$(L10n-zh-Hans "session_help.msg.term 用法: .term\n 展示终端尺寸各探测来源与最终 Get-TWidth 结果")"
-      ['logo']="$(L10n-zh-Hans "session_help.msg.logo 用法: .logo [preview|off|color|gray|none|auto|<文件路径>]\n  查看或切换 logo\n  无参数时显示当前设置与用法；preview 预览当前 logo；off 恢复内置 logo\n  color/gray/none/auto 设置 logo 色彩模式；<文件路径> 使用该文件作为 logo")"
-     ['perms']="$(L10n-zh-Hans "session_help.msg.perms 用法: .perms [list|set|reset|mode]\n .perms                      展示工具权限与授权状态\n .perms set <工具> <级别>     运行时改级别（never/low/medium/always）\n .perms reset <工具>          恢复为声明值\n .perms mode <模式>           切换模式（normal/full/auto）")"
+       ['skill']="$(L10n-zh-Hans "session_help.msg.skill 用法: .skill [list|reload|show]? <名字>?\n  技能来自 ~/.config/bai/skills 与 ~/.agents/skills（目录内 SKILL.md 或单文件 .md）\n  list 列出全部，reload 重新扫描，show <名字> 预览正文，<名字> 把正文加载进当前对话\n  模型的 use_skill 工具与 .skill <名字> 等价，正文按需加载")"
+     ['perms']="$(L10n-zh-Hans "session_help.msg.perms 用法: .perms [list|set|reset|mode|grant|revoke]\n .perms                      展示工具权限与授权状态（含工具组）\n .perms set <工具> <级别>     运行时改级别（never/low/medium/always）\n .perms reset <工具>          恢复为声明值\n .perms mode <模式>           切换模式（normal/full/auto）\n .perms grant <工具|组>       本会话放行一个工具或一整组\n .perms revoke <工具|组>      撤销本会话放行")"
   )
 
   local CHAT_KEYS_ALL=(
@@ -1571,8 +1572,11 @@ function Create-Config {
     BAI_USERAGE:range[1,100]#"$(L10n-zh-Hans "create_config.bai_userage 用户年龄")"
     BAI_L10N_FILES:file#"$(L10n-zh-Hans "create_config.bai_l10n_files 本地化语言文件")"
     BAI_WAIT_STYLE:select[bar,arc,arrow,dotmatrix,bell,dot,line,block,wave,square,pushpull,roll,invisible]#"$(L10n-zh-Hans "create_config.bai_wait_style 等待时的指示样式")"
-    BAI_WAIT_GRADIENT:select[color,gray,dual,none]#"$(L10n-zh-Hans "create_config.bai_wait_gradient 等待指示器渐变模式")"
-    BAI_WAIT_DUAL_COLORS:string#"$(L10n-zh-Hans "create_config.bai_wait_dual_colors 双色渐变的两个端点颜色 (r,g,b:r,g,b)")"
+    BAI_WAIT_GRADIENT:select[gradient,rainbow,gray,none]#"$(L10n-zh-Hans "create_config.bai_wait_gradient 颜色方案 (预设名请编辑配置)")"
+    BAI_WAIT_DUAL_COLORS:string#"$(L10n-zh-Hans "create_config.bai_wait_dual_colors 渐变调色板 (多色用冒号串联，支持 #rrggbb 与 [2x]/[24fps])")"
+    BAI_GRADIENT_STYLE:select[band,flow,static]#"$(L10n-zh-Hans "create_config.bai_gradient_style 渐变动效 (band/flow/static)")"
+    BAI_GRADIENT_CONF:file#"$(L10n-zh-Hans "create_config.bai_gradient_conf 渐变预设文件 (默认 ~/.config/bai/gradient.conf)")"
+    BAI_WAIT_SPEED:string#"$(L10n-zh-Hans "create_config.bai_wait_speed 渐变速率 1.5x / 24fps")"
     BAI_WAIT_FRAME:bool#"$(L10n-zh-Hans "create_config.bai_wait_frame 是否显示等待动画的帧前缀")"
     BAI_WAIT_GRAY_STYLE:select[band,sine,white,breath,contrast,ramp]#"$(L10n-zh-Hans "create_config.bai_wait_gray_style 灰度渐变风格")"
     BAI_LOGO_FILE:file#"$(L10n-zh-Hans "create_config.bai_logo_file 自定义 logo 文件")"
@@ -1581,6 +1585,12 @@ function Create-Config {
     BAI_LIMIT_TOOLS:confirm#"$(L10n-zh-Hans "create_config.bai_limit_turns 是否限制小模型使用工具")"
     BAI_CONEMU_STATUS:confirm#"$(L10n-zh-Hans "create_config.bai_conemu_status 启用 ConEmu 进度指示特性")"
     BAI_CALLING_FILE:file#"$(L10n-zh-Hans "create_config.bai_calling_file 指定工具文件")"
+    BAI_BUILTIN_TOOLS:bool#"$(L10n-zh-Hans "create_config.bai_builtin_tools 直接启用内置工具，无需工具文件")"
+    BAI_TOOL_STRIP_ANSI:bool#"$(L10n-zh-Hans "create_config.bai_tool_strip_ansi 工具结果送给模型前是否剥离 ANSI 与控制字符")"
+    BAI_TOOL_CALL_DISPLAY:select[full,short,hide]#"$(L10n-zh-Hans "create_config.bai_tool_call_display 工具调用行的显示粒度")"
+    BAI_CLI_AUTOFIX:bool#"$(L10n-zh-Hans "create_config.bai_cli_autofix 命令行参数拼写纠错 (默认 true)")"
+    BAI_SKILLS:bool#"$(L10n-zh-Hans "create_config.bai_skills 启用技能功能 (默认 true)")"
+    BAI_SKILLS_DIRS:string#"$(L10n-zh-Hans "create_config.bai_skills_dirs 技能目录（冒号分隔）")"
     BAI_DISABLE_EXTEND:multiselect[bat,yazi,fzf,gum,chafa,catimg,fastfetch]#"$(L10n-zh-Hans "create_config.bai_disable_multiselect 禁用指定的可选依赖命令")"
     BAI_IMAGE_PREVIEW:confirm#"$(L10n-zh-Hans "create_config.bai_image_preview 启用图像预览")"
     BAI_STREAM_SYNTAX:confirm#"$(L10n-zh-Hans "create_config.bai_stream_syntax 流模式下是否启用 MarkDown 语法增强")"
@@ -1731,6 +1741,41 @@ function Create-Config {
 
 }
 
+# .set 别名容错：大小写/唯一前缀/轻微拼写（仅当能唯一确定时采用）
+# 用法: bai_set_fix_alias <别名>
+function bai_set_fix_alias {
+  local a="$1" norm cand d best="" bestd=99 bestc=0
+  local -a hit=()
+  norm="${a,,}"
+  for cand in "${SET_ALIAS[@]%:*}";do
+    if [ "$cand" = "$norm" ];then
+      printf '%s\n' "$cand"
+      return 0
+    fi
+  done
+  for cand in "${SET_ALIAS[@]%:*}";do
+    [[ "$cand" == "$norm"* ]] && hit+=("$cand")
+  done
+  if (( ${#hit[@]} == 1 ));then
+    printf '%s\n' "${hit[0]}"
+    return 0
+  fi
+  for cand in "${SET_ALIAS[@]%:*}";do
+    [[ "${cand:0:1}" == "${norm:0:1}" ]] || continue
+    d="$(Get-Levenshtein "$norm" "$cand")"
+    if (( d < bestd ));then
+      bestd="$d"; best="$cand"; bestc=1
+    elif (( d == bestd ));then
+      bestc=$((bestc + 1))
+    fi
+  done
+  if (( bestd <= 2 && bestc == 1 ));then
+    printf '%s\n' "$best"
+    return 0
+  fi
+  printf '%s\n' "$a"
+}
+
 # 设置会话功能
 # 用法: Set-Session-Functions <别名> <true|false>
 # 设置 BAI 会话功能
@@ -1738,6 +1783,23 @@ function Create-Config {
 # 未指定 <true|false> 时，会显示 <别名> 当前状态
 function Set-Session-Functions {
   local alias value type name key RETURN
+  # 别名归一化：调色板相关的几种写法都指向 wait-dual-colors
+  case "${1:-}" in
+    wait-colors|wait-palette)
+      if (( $# >= 2 ));then set -- wait-dual-colors "$2"; else set -- wait-dual-colors; fi
+      ;;
+  esac
+
+  # 别名容错：唯一前缀 / 轻微拼写（只在能唯一确定时自动采用）
+  if (( $# >= 1 )) && [ -n "${1:-}" ];then
+    local _fix_alias
+    _fix_alias="$(bai_set_fix_alias "$1")"
+    if [ "$_fix_alias" != "$1" ];then
+      printf '%s\n' "$(L10n-zh-Hans "set_session_functions.autofix 别名 %s 已按 %s 处理" "$1" "$_fix_alias")" >&2
+      set -- "$_fix_alias" "${@:2}"
+    fi
+    unset _fix_alias
+  fi
   case "$#" in
     0)
       printf "${c34}%-26s${c35}%-17s${c33}%s${c0}\n" "$(L10n-zh-Hans "set_session_functions.title.alias 别名")" "$(L10n-zh-Hans "set_session_functions.title.value 值")" "$(L10n-zh-Hans "set_session_functions.title.description 描述")"
@@ -1829,27 +1891,68 @@ function Set-Session-Functions {
                       ;;
                   esac
                   ;;
-                wait-gradient)
-                  local _wg
-                  if ! _wg="$(bai_wait_gradient_mode "$value")";then
-                    erron "$(L10n-zh-Hans "set_session_functions.error.invalid_option 仅允许使用以下选项: %s" "color gray dual none")"
+                wait-gradient|wait-preset)
+                  # 颜色方案：gradient/rainbow/gray/none，或预设名（flow/color/deepseek…）
+                  local _wg="" _ok=0
+                  if _wg="$(bai_wait_gradient_mode "$value")";then
+                    value="$_wg"; _ok=1
+                  elif bai_gradient_preset "${value#@}" >/dev/null;then
+                    _ok=1
+                  elif [[ "${value,,}" == color ]];then
+                    _ok=1   # 没有 color 预设时按旧彩虹模式
+                  fi
+                  if (( ! _ok ));then
+                    local _opts="gradient/rainbow/gray/none, or preset name, see ${XDG_CONFIG_HOME:-$HOME/.config}/${arg0:-bai}/gradient.conf"
+                    erron "$(L10n-zh-Hans "set_session_functions.error.invalid_option 仅允许使用以下选项: %s" "$_opts")"
                     return
                   fi
-                  value="$_wg"
+                  BAI_WAIT_GRADIENT="$value"
                   bai_wait_gradient_apply "$value"
                   ;;
-                wait-dual-colors)
-                  local _dc _dc1 _dc2
-                  _dc="$(bai_wait_dual_colors "$value")"
-                  if [[ "${_dc}" == "255;128;255 128;255;255" && "${value// /}" != "255,128,255:128,255,255" ]];then
-                    erron "$(L10n-zh-Hans "set_session_functions.error.invalid_option 仅允许使用以下选项: %s" "r,g,b:r,g,b（如 255,128,255:128,255,255）")"
-                    return
+                gradient-style)
+                  case "$(printf '%s' "${value:-}" | tr 'A-Z' 'a-z')" in
+                    band|sweep|扫光)   BAI_GRADIENT_STYLE=band;;
+                    flow|流动)          BAI_GRADIENT_STYLE=flow;;
+                    static|fixed|固定) BAI_GRADIENT_STYLE=static;;
+                    *) erron "$(L10n-zh-Hans "set_session_functions.error.invalid_option 仅允许使用以下选项: %s" "band flow static")"; return;;
+                  esac
+                  bai_wait_gradient_apply
+                  ;;
+                wait-dual-colors|wait-colors|wait-palette)
+                  local _spec="${value}" _core _dc _dcn _want _preset=""
+                  if [[ "$_spec" == @* ]];then
+                    _preset="${_spec#@}"
+                  elif [[ "$_spec" != *:* && "$_spec" != *,* ]];then
+                    _preset="$_spec"
                   fi
-                  _dc1="${_dc%% *}"; _dc2="${_dc##* }"
-                  value="${_dc1//;/},:${_dc2//;/},"
-                  value="${value/,:/:}"
-                  value="${value%,}"
-                  __bai_wait_dual="$_dc"
+                  if [ -n "$_preset" ];then
+                    bai_gradient_preset "$_preset" >/dev/null || {
+                      local _pf="${XDG_CONFIG_HOME:-$HOME/.config}/${arg0:-bai}/gradient.conf"
+                      erron "$(L10n-zh-Hans "set_session_functions.error.invalid_option 未知的渐变预设: %s（见 ${_pf}" "$_preset")"
+                      return
+                    }
+                  else
+                    _core="${_spec%%\[*}"
+                    _want=$(awk -F: '{print NF}' <<< "${_core// /}")
+                    _dc="$(bai_wait_dual_colors "$_spec")"
+                    _dcn=$(wc -w <<< "$_dc")
+                    # 颜色数对不上（有非法/越界项被丢掉）就拒绝，避免静默吞掉错字
+                    if (( _dcn < 2 || _dcn != _want ));then
+                      erron "$(L10n-zh-Hans "set_session_functions.error.invalid_option 仅允许使用以下选项: %s" "r,g,b:r,g,b[:r,g,b...] / #rrggbb / @预设名，可带 [2x] 或 [24fps]")"
+                      return
+                    fi
+                  fi
+                  BAI_WAIT_DUAL_COLORS="$_spec"
+                  bai_wait_gradient_apply
+                  ;;
+                wait-speed)
+                  local _sp
+                  _sp="$(bai_gradient_speed_pct "${value:-}")" || {
+                    erron "$(L10n-zh-Hans "set_session_functions.error.invalid_option 速率格式: 1.5x 或 24fps（x ≤ 5，fps ≤ 120）")"
+                    return
+                  }
+                  BAI_WAIT_SPEED="${value}"
+                  bai_wait_gradient_apply
                   ;;
                 wait-gray-style)
                   local _gs
@@ -1862,7 +1965,7 @@ function Set-Session-Functions {
                   ;;
                 logo-mode)
                   case "${value,,}" in
-                    auto|color|gray|grey|dual|two|duo|双色|none) ;;
+                    auto|color|gray|grey|dual|two|duo|双色|multi|多色|palette|none) ;;
                     *)
                       erron "$(L10n-zh-Hans "set_session_functions.error.invalid_option 仅允许使用以下选项: %s" "auto color gray dual none")"
                       return
@@ -1991,19 +2094,19 @@ function Print-ColorFull {
     gstyle="$(bai_wait_gray_style)" || gstyle=band
     __bai_gray_style="$gstyle"
   fi
-  # 双色端点只在模式为 dual 时才需要（避免其它模式每帧解析）
+  # 调色板只在模式为 dual 时才需要（避免其它模式每帧解析）
   local dual=""
   if [[ "$mode" == "dual" ]];then
     dual="${__bai_wait_dual:-}"
     [ "$dual" ] || dual="$(bai_wait_dual_colors)" || dual="255;128;255 128;255;255"
   fi
-  gawk -v freq="$freq" -v spread="$spread" -v frame="$1" -v mode="$mode" -v gstyle="$gstyle" -v dual="$dual" -v dstyle="${__bai_wait_dual_style:-band}" '
+  gawk -v freq="$freq" -v spread="$spread" -v frame="$1" -v mode="$mode" -v gstyle="$gstyle" -v dual="$dual" -v dstyle="${__bai_wait_dual_style:-band}" -v eq="${__bai_wait_palette_equal:-true}" '
       BEGIN {
         pi = atan2(0, -1);
-        split(dual, _dp, " ");
-        split(_dp[1], _da, ";"); split(_dp[2], _db, ";");
-        d1r = _da[1] + 0; d1g = _da[2] + 0; d1b = _da[3] + 0;
-        d2r = _db[1] + 0; d2g = _db[2] + 0; d2b = _db[3] + 0;
+        # 调色板：任意多个颜色（"r;g;b r;g;b ..."），按位置在相邻两色间线性插值
+        ncol = split(dual, _dp, " ");
+        for (k = 1; k <= ncol; k++) { split(_dp[k], _dc, ";"); pr[k] = _dc[1] + 0; pg[k] = _dc[2] + 0; pb[k] = _dc[3] + 0 }
+        if (ncol < 1) { ncol = 1; pr[1] = 255; pg[1] = 0; pb[1] = 255 }
       }
       function rainbow(idx) {
         r = int(sin(freq * idx) * 127 + 128);
@@ -2036,27 +2139,58 @@ function Print-ColorFull {
         if (v < 0) v = 0; else if (v > 255) v = 255;
         return sprintf("\033[38;2;%d;%d;%dm", int(v), int(v), int(v));
       }
-      # 双色渐变：底色取颜色 A，颜色 B 化作一道亮带沿标记段横扫（与灰度 band 同款节奏）
+      # 多色渐变：底色取第一个颜色，后续颜色沿调色板化作亮带横扫（与灰度 band 同款节奏）
       # pos 是标记段内第几个字符（1 起）；band 每帧右移，扫过整段后循环
-      function dual_shade(pos,   band, sigma, u, w, r, g, b) {
+      function dual_shade(pos,   band, sigma, u, w) {
         if (dstyle == "flow") {
           # 流动渐变：横向渐变缓慢平移。用余弦包络而不是锯齿——
           # 锯齿回绕时行尾的青白会直接跳回品红，视觉上很生硬
           u = (pos - 0.5) / (mlen > 0 ? mlen : 1);
           w = 0.5 - 0.5 * cos(pi * (u + frame / 120.0));
         } else if (dstyle == "static") {
-          # 静止渐变：整段从 A 到 B 固定铺开，不随时间变化
+          # 静止渐变：整段从第一个颜色铺到最后一个颜色，不随时间变化
           u = (mlen > 1) ? (pos - 1) / (mlen - 1) : 0.5;
-          w = u;
+          w = (eq == "true") ? (1 - even_p(u)) : u;
         } else {
-          # band（默认）：底色 A，B 化作亮带横扫
-          band = (frame / 12.5) % (mlen + 6) - 3;
+          # band（默认）：底色取第一个颜色，后续颜色化作亮带横扫。
+          # 亮带位置用**环形距离**：从右边出去的同时从左边进来，
+          # 否则回绕瞬间会整行颜色翻转（多色时尤其明显：右侧还亮着就直接跳回左边）。
+          cycle = mlen + 6;
+          band = (frame / 12.5) % cycle;
+          d = pos - band;
+          if (d > cycle / 2) d -= cycle; else if (d < -cycle / 2) d += cycle;
           sigma = mlen / 2.6 + 1.6;
-          w = exp(-((pos - band) / sigma) ** 2);
+          ad = (d < 0) ? -d : d;
+          # eq（默认 true）：按到亮带的距离均匀分色，避免首尾色被压成半段；
+          # false：旧的按高斯权重 w 取色（观感是「亮带」而不是「渐变」）
+          w = (eq == "true") ? even_p(ad / (1.55 * sigma)) : exp(-((ad / sigma) ** 2));
         }
-        r = int(d1r + (d2r - d1r) * w);
-        g = int(d1g + (d2g - d1g) * w);
-        b = int(d1b + (d2b - d1b) * w);
+        return pal_color(w);
+      }
+      # 按 0..1 的位置在调色板上取色：两色时就是线性插值，多色时逐段过渡
+      # 「尽量平均」用的映射：把 0..1 的位置 x 映射成调色板参数 p（1=最后一个颜色，0=第一个），
+      # 让每种颜色在主色统计上各占约 1/ncol。
+      # 依据：|d| 的 1/3、2/3 分位实测在 0.5σ、1.0σ，把这两个点分别钉在
+      # 颜色边界（p = (ncol-1.5)/(ncol-1)、0.5/(ncol-1)）上，端点再线性补到 0/1。
+      function even_p(x,   kk, ff, lo, hi) {
+        if (x <= 0) return 1;
+        if (x >= 1) return 0;
+        kk = int(x * ncol); if (kk > ncol - 1) kk = ncol - 1;
+        ff = x * ncol - kk;
+        lo = (kk == 0) ? 1 : (ncol - kk - 0.5) / (ncol - 1);
+        hi = (kk == ncol - 1) ? 0 : (ncol - kk - 1.5) / (ncol - 1);
+        return lo + (hi - lo) * ff;
+      }
+      function pal_color(w,   t, i, f, j, r, g, b) {
+        if (ncol <= 1) return sprintf("\033[38;2;%d;%d;%dm", pr[1], pg[1], pb[1]);
+        if (w < 0) w = 0; else if (w > 1) w = 1;
+        t = w * (ncol - 1);
+        i = int(t) + 1;
+        if (i >= ncol) { i = ncol; f = 0 } else { f = t - int(t) }
+        j = (i < ncol) ? i + 1 : i;
+        r = int(pr[i] + (pr[j] - pr[i]) * f);
+        g = int(pg[i] + (pg[j] - pg[i]) * f);
+        b = int(pb[i] + (pb[j] - pb[i]) * f);
         if (r < 0) r = 0; else if (r > 255) r = 255;
         if (g < 0) g = 0; else if (g > 255) g = 255;
         if (b < 0) b = 0; else if (b > 255) b = 255;
@@ -2135,13 +2269,16 @@ function Print-ColorFull {
 # 选项:
 #       [模式] 未指定时读取 BAI_WAIT_GRADIENT（默认 color）
 # 返回值: 0 合法 / 1 未知模式
+# 颜色方案名解析（只认内置方案；预设名由 bai_wait_gradient_apply 处理）
+#   rainbow  彩色彩虹（旧名 color，现在 color 若有同名预设则用预设）
+#   gray     灰度；none 不上色；dual/gradient 调色板
 function bai_wait_gradient_mode {
-  local m="${1:-${BAI_WAIT_GRADIENT:-dual}}"
+  local m="${1:-${BAI_WAIT_GRADIENT:-gradient}}"
   case "${m,,}" in
-    color|colour|rainbow|彩色|true|on)   echo color;;
-    gray|grey|grayscale|grey-scale|灰度) echo gray;;
-    dual|two|two-color|duo|双色)          echo dual;;
-    none|off|plain|无|false)             echo none;;
+    rainbow|colour|true|on)                     echo rainbow;;
+    gray|grey|grayscale|grey-scale|灰度)        echo gray;;
+    dual|two|two-color|duo|multi|palette|gradient|多色|调色板) echo dual;;
+    none|off|plain|false|关闭)                  echo none;;
     *) return 1;;
   esac
 }
@@ -2173,36 +2310,156 @@ function bai_color_enabled {
 function bai_wait_gray_style {
   local s="${1:-${BAI_WAIT_GRAY_STYLE:-band}}"
   case "${s,,}" in
-    band|sweep|scan|wipe|扫光|亮带)    echo band;;
-    sine|wave|classic|正弦)            echo sine;;
-    white|灰白)                        echo white;;
-    breath|breathe|pulse|呼吸)         echo breath;;
-    contrast|high|strong|对比)         echo contrast;;
-    ramp|shimmer|metal|flow|流动)      echo ramp;;
+    band|sweep|scan|wipe)         echo band;;
+    sine|wave|classic)            echo sine;;
+    white)                        echo white;;
+    breath|breathe|pulse)         echo breath;;
+    contrast|high|strong)         echo contrast;;
+    ramp|shimmer|metal|flow)      echo ramp;;
     *) return 1;;
   esac
 }
 
-# 规范化双色渐变的两个端点颜色
-# 用法: bai_wait_dual_colors [颜色对]
-# 输出: "r1;g1;b1 r2;g2;b2"
-# 选项:
-#       [颜色对] 形如 255,128,255:128,255,255；未指定时读取 BAI_WAIT_DUAL_COLORS
-# 说明:
-#       任一分量非法或越界时整体回落默认（255,0,255:0,255,255）
+# 规范化渐变调色板（2 个或更多颜色）
+# 渐变预设表：内置 flow / color，用户配置默认读 $XDG_CONFIG_HOME/bai/gradient.conf
+# 每行 name = colors[2x] / colors[24fps]，# 开头为注释
+# 用法: bai_gradient_presets
+function bai_gradient_presets {
+  printf '%s\t%s\n' flow 'ff80ff:80ffff[2x]' color 'ff8080:80ff80:8080ff[1.5x]'
+  local _app="${arg0:-bai}"
+  local f="${BAI_GRADIENT_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/$_app/gradient.conf}"
+  # 兼容：用 bai.bash 等镜像名运行时，回退到 ~/.config/bai/gradient.conf
+  if [ -z "${BAI_GRADIENT_CONF:-}" ] && [ ! -r "$f" ] && [ "$_app" != bai ];then
+    f="${XDG_CONFIG_HOME:-$HOME/.config}/bai/gradient.conf"
+  fi
+  [ -r "$f" ] && [ -f "$f" ] || return 0
+  awk '
+    /^[[:space:]]*#/ { next }
+    {
+      i = index($0, "=")
+      if (i == 0) next
+      n = substr($0, 1, i - 1); v = substr($0, i + 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", n)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+      if (n != "" && v != "") printf "%s\t%s\n", n, v
+    }' "$f" 2>/dev/null
+}
+
+# 查一个预设，命中输出 spec
+# 用法: bai_gradient_preset <名字>
+function bai_gradient_preset {
+  local name="$1" spec
+  [ -n "$name" ] || return 1
+  spec="$(bai_gradient_presets | awk -F'\t' -v n="$name" '$1 == n { print $2; exit }')"
+  [ -n "$spec" ] && printf '%s\n' "$spec"
+}
+
+# 解析单个颜色：r,g,b 或 #rrggbb / rrggbb / #rgb / rgb
+# 用法: bai_gradient_color <颜色>   → 输出 "r;g;b"，失败返回 1
+function bai_gradient_color {
+  local c="$1" h r g b
+  c="${c// /}"
+  if [[ "$c" =~ ^#?([0-9a-fA-F]{6})$ ]];then
+    h="${BASH_REMATCH[1]}"
+    r=$((16#${h:0:2})); g=$((16#${h:2:2})); b=$((16#${h:4:2}))
+  elif [[ "$c" =~ ^#?([0-9a-fA-F]{3})$ ]];then
+    h="${BASH_REMATCH[1]}"
+    r=$((16#${h:0:1}${h:0:1})); g=$((16#${h:1:1}${h:1:1})); b=$((16#${h:2:1}${h:2:1}))
+  elif [[ "$c" =~ ^([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3})$ ]];then
+    r="${BASH_REMATCH[1]}"; g="${BASH_REMATCH[2]}"; b="${BASH_REMATCH[3]}"
+    (( r <= 255 && g <= 255 && b <= 255 )) || return 1
+  else
+    return 1
+  fi
+  printf '%s;%s;%s\n' "$((10#$r))" "$((10#$g))" "$((10#$b))"
+}
+
+# 解析速率写法：2x / 1.5x / 24fps / 裸数字（默认 x）
+# 用法: bai_gradient_speed_pct <写法>  → 输出百分比整数（100 = 1x，默认速率 = 20fps）
+function bai_gradient_speed_pct {
+  local v="$1" unit=x x
+  v="${v// /}"
+  if [[ "$v" =~ ^([0-9]+\.?[0-9]*)([xX]|[fF][pP][sS])?$ ]];then
+    v="${BASH_REMATCH[1]}"
+    unit="${BASH_REMATCH[2]:-x}"
+    [[ "${unit,,}" == fps ]] && unit=fps || unit=x
+  else
+    return 1
+  fi
+  x="$(awk -v v="$v" -v u="$unit" 'BEGIN{
+      # fps 形式上限 120fps（= 6x），倍率形式上限 5x
+      if (u == "fps") { if (v < 1) v = 1; else if (v > 120) v = 120; x = v / 20.0 }
+      else            { if (v < 0.05) v = 0.05; else if (v > 5) v = 5; x = v }
+      printf "%d", int(x * 100 + 0.5)
+    }')" || return 1
+  printf '%s\n' "$x"
+}
+
+# 渐变 spec 的来源优先级：.set 选中的预设 > BAI_WAIT_PRESET > BAI_WAIT_COLORS > BAI_WAIT_DUAL_COLORS
+# 用法: bai_gradient_spec_env  → 输出原始 spec（可能形如 @name）
+function bai_gradient_spec_env {
+  if [ -n "${__bai_wait_preset_sel:-}" ];then
+    printf '@%s\n' "${__bai_wait_preset_sel}"
+  else
+    printf '%s\n' "${BAI_WAIT_COLORS:-${BAI_WAIT_DUAL_COLORS:-255,0,255:0,255,255}}"
+  fi
+}
+
+# 展开 spec：@name / 纯预设名 → 预设里的 spec；其它原样返回
+# 用法: bai_gradient_resolve <spec>
+function bai_gradient_resolve {
+  local raw="$1" spec preset
+  spec="$raw"
+  if [[ "$spec" == @* ]];then
+    preset="$(bai_gradient_preset "${spec#@}")" && spec="$preset"
+  elif [[ "$spec" != *:* && "$spec" != *,* ]];then
+    preset="$(bai_gradient_preset "$spec")" && spec="$preset"
+  fi
+  printf '%s\n' "$spec"
+}
+
+# 取 spec 的速率百分比（末尾 [2x] / [24fps]，BAI_WAIT_SPEED 可全局覆盖）
+# 用法: bai_gradient_speed_pct_of <spec>
+function bai_gradient_speed_pct_of {
+  local spec pct p
+  pct=100
+  spec="$(bai_gradient_resolve "$1")"
+  if [[ "$spec" =~ ^(.*)\[([^][]*)\]$ ]];then
+    p="$(bai_gradient_speed_pct "${BASH_REMATCH[2]}")" && pct="$p"
+  fi
+  if [ -n "${BAI_WAIT_SPEED:-}" ];then
+    p="$(bai_gradient_speed_pct "${BAI_WAIT_SPEED}")" && pct="$p"
+  fi
+  printf '%s\n' "$pct"
+}
+
+# 规范化渐变调色板（支持多色、十六进制、[速率] 后缀、@预设）
+# 用法: bai_wait_dual_colors [spec]
+# 输出: "r1;g1;b1 r2;g2;b2 [r3;g3;b3 ...]"
+# 颜色写法: r,g,b 或 #rrggbb / rrggbb / #rgb / rgb
 function bai_wait_dual_colors {
-  local pair="${1:-${BAI_WAIT_DUAL_COLORS:-255,0,255:0,255,255}}" c1 c2
-  local a1 a2 a3 b1 b2 b3 v ok=true
-  c1="${pair%%:*}"
-  c2="${pair#*:}"
-  [ "${c1}" = "${pair}" ] && c2=""     # 没有冒号：非法
-  IFS=, read -r a1 a2 a3 <<< "${c1}"
-  IFS=, read -r b1 b2 b3 <<< "${c2}"
-  for v in "${a1}" "${a2}" "${a3}" "${b1}" "${b2}" "${b3}";do
-    if [[ ! "$v" =~ ^[0-9]+$ ]] || (( v > 255 ));then ok=false; fi
+  local raw spec rest c1 rgb out="" n=0
+  raw="${1:-}"
+  [ -n "$raw" ] || raw="$(bai_gradient_spec_env)"
+  spec="$(bai_gradient_resolve "$raw")"
+  # 去掉末尾的 [2x] / [24fps]
+  [[ "$spec" =~ ^(.*)\[[^][]*\]$ ]] && spec="${BASH_REMATCH[1]}"
+  rest="$spec"
+  while [ -n "$rest" ];do
+    if [[ "$rest" == *:* ]];then
+      c1="${rest%%:*}"; rest="${rest#*:}"
+    else
+      c1="$rest"; rest=""
+    fi
+    if rgb="$(bai_gradient_color "$c1")";then
+      out+="${out:+ }$rgb"
+      n=$((n+1))
+    fi
   done
-  $ok || { a1=255; a2=128; a3=255; b1=128; b2=255; b3=255; }
-  printf '%d;%d;%d %d;%d;%d\n' "$((a1))" "$((a2))" "$((a3))" "$((b1))" "$((b2))" "$((b3))"
+  if (( n < 2 ));then
+    out="255;0;255 0;255;255"
+  fi
+  printf '%s\n' "$out"
 }
 
 # 应用等待指示器渐变模式
@@ -2213,16 +2470,48 @@ function bai_wait_dual_colors {
 #       变量 BAI_COLOR
 #       为 never 时强制降级为 none（ANSI 会被剥掉，没必要每帧算渐变）
 function bai_wait_gradient_apply {
-  local mode
-  mode="$(bai_wait_gradient_mode "${1:-${BAI_WAIT_GRADIENT:-dual}}")" || return 1
+  local mode wanted key preset
+  wanted="${1:-${BAI_WAIT_GRADIENT:-${BAI_WAIT_PRESET:-gradient}}}"
+  __bai_wait_preset_sel=""
+  key="${wanted#@}"
+  key="${key,,}"
+  case "$key" in
+    color)
+      # 兼容：有同名预设（内置 color 就是三色预设）就用预设，否则维持旧的彩虹模式
+      if preset="$(bai_gradient_preset "$key")";then
+        __bai_wait_preset_sel="$key"
+        mode=dual
+      else
+        mode=rainbow
+      fi
+      ;;
+    *)
+      # 内置方案名优先；其余按预设名查
+      if mode="$(bai_wait_gradient_mode "$key")";then
+        :
+      elif preset="$(bai_gradient_preset "$key")";then
+        __bai_wait_preset_sel="$key"
+        mode=dual
+      else
+        return 1
+      fi
+      ;;
+  esac
   bai_color_enabled || mode=none
   __bai_wait_gradient="$mode"
   __bai_gray_style="$(bai_wait_gray_style)" || __bai_gray_style=band
   __bai_wait_dual="$(bai_wait_dual_colors)" || __bai_wait_dual="255;128;255 128;255;255"
-  case "${BAI_WAIT_DUAL_STYLE:-band}" in
-    band|sweep|扫光) __bai_wait_dual_style=band;;
-    static|固定)     __bai_wait_dual_style=static;;
-    *)               __bai_wait_dual_style=flow;;
+  # 渐变速率：spec 末尾的 [2x] / [24fps]，或 BAI_WAIT_SPEED 覆盖；100 = 默认速率（20fps）
+  __bai_wait_speed_pct="$(bai_gradient_speed_pct_of "$(bai_gradient_spec_env)")" || __bai_wait_speed_pct=100
+  # 多色调色板是否「每色等宽」（BAI_WAIT_PALETTE_EQUAL=true）；默认 false = 线性铺开
+  case "$(printf '%s' "@@{BAI_WAIT_PALETTE_EQUAL:-true}" | tr 'A-Z' 'a-z')" in
+    false|no|off|0) __bai_wait_palette_equal=false;;
+    *)              __bai_wait_palette_equal=true;;
+  esac
+  case "$(printf '%s' "${BAI_GRADIENT_STYLE:-${BAI_WAIT_DUAL_STYLE:-band}}" | tr 'A-Z' 'a-z')" in
+    band|sweep|扫光)   __bai_wait_dual_style=band;;
+    static|fixed|固定) __bai_wait_dual_style=static;;
+    *)                 __bai_wait_dual_style=flow;;
   esac
   debug "$(DEBUG_MESSAGE=true L10n-zh-Hans "debug.wait_gradient 等待指示器渐变模式: %s（灰度风格 %s）" "$mode" "$__bai_gray_style")"
   return 0
@@ -2262,6 +2551,8 @@ function Wait-Task {
   local ARG1="$1"
   local ARG2="$2"
   local frame=0
+  # 渐变速率（百分比）：每 tick 前进的 frame 单位 = 4 * pct/100，用整数余数累加避免丢精度
+  local __spd="${__bai_wait_speed_pct:-100}" __rem=0 __adv __step
   local wait_msg="${ARG2:-$(L10n-zh-Hans "wait_task.waiting {{正在等待}}")}"
   local exit_prompt="${h25}\r${ek}"
   case "${ARG1:-null}" in
@@ -2273,7 +2564,9 @@ function Wait-Task {
       while $INTERACT_MODE;do
         for i in "${__wait_task_frame[@]}";do
           bai_wait_render "$frame" "$i" "$(( $(date +%s) - start_time ))s" "$wait_msg"
-          frame=$[frame+4]
+          __adv=$(( 4 * __spd + __rem )); __rem=$(( __adv % 100 )); __step=$(( __adv / 100 ))
+          (( __step >= 1 )) || __step=1
+          frame=$(( frame + __step ))
           sleep 0.05
         done
       done &
@@ -2295,7 +2588,9 @@ function Wait-Task {
         for i in "${__wait_task_frame[@]}";do
           if kill -0 "$ARG1" &>/dev/null;then
             bai_wait_render "$frame" "$i" "$(( $(date +%s) - start_time ))s" "$wait_msg"
-            frame=$[frame+4]
+            __adv=$(( 4 * __spd + __rem )); __rem=$(( __adv % 100 )); __step=$(( __adv / 100 ))
+            (( __step >= 1 )) || __step=1
+            frame=$(( frame + __step ))
             sleep 0.05
           else
             printf "$exit_prompt" >&2
@@ -2728,9 +3023,13 @@ function bai_wrap_cjk {
       }
       if (ntok == 0) { print ""; fflush(); next }
       s = 1
+      first = 1
       while (s <= ntok) {
-        while (s <= ntok && wch[s] == " ") s++      # 行首空格不入行
+        # 只对「折行后的续行」去掉行首空格；原始行首的缩进必须保留
+        # （fastfetch、代码块、ASCII 图、表格等靠缩进对齐）
+        if (!first) { while (s <= ntok && wch[s] == " ") s++ }
         if (s > ntok) break
+        first = 0
         w = 0; e = s - 1
         while (e + 1 <= ntok && w + wid[e+1] <= W) { e++; w += wid[e] }
         if (e < s) e = s                             # 单字符就超宽时也要占位
@@ -2788,6 +3087,7 @@ function bai_pad_display {
 # 级别: never / low / medium / always（未声明按 medium）
 # 模式: normal=按级别；full=全部放行；auto=自审查，仅高危需确认
 declare -gA BAI_TOOL_PERMISSION BAI_TOOL_PERMISSION_BASE BAI_PERMISSION_GRANTED BAI_PERMISSION_REVIEW_CACHE
+declare -gA BAI_TOOL_GROUP BAI_PERMISSION_GRANTED_GROUP   # 工具组名 / 组级本会话授权
 BAI_PERMISSION_DENIED=0
 BAI_PERMISSION_CACHE_LOADED=0
 
@@ -2804,17 +3104,18 @@ function bai_permission_level {
 # 从工具文件加载权限声明，并对 never 级别给出红色警告
 # 用法: bai_permission_load <工具文件>
 function bai_permission_load {
-  local file="$1" name lvl
+  local file="$1" name lvl grp
   [ -n "$file" ] && [ -f "$file" ] || return 0
   BAI_TOOL_PERMISSION=()
   BAI_TOOL_PERMISSION_BASE=()
-  while IFS=$'\t' read -r name lvl;do
+  BAI_TOOL_GROUP=()
+  while IFS=$'\t' read -r name lvl grp;do
     [ -n "$name" ] || continue
     case "$lvl" in
       never)
         BAI_TOOL_PERMISSION["$name"]=never
         BAI_TOOL_PERMISSION_BASE["$name"]=never
-        L10n-zh-Hans "permission.warning.no_request ${c31}警告: 工具 %s 声明权限为 never，任何时候都不会请求用户确认${c0}" "${name}" >&2
+        L10n-zh-Hans "permission.warning.no_request ${c31}警告: 工具 %s 声明权限为 never，任何时候都不会请求用户确认${c0}\n" "${name}" >&2
         ;;
       low|medium|always)
         BAI_TOOL_PERMISSION["$name"]="$lvl"
@@ -2826,7 +3127,9 @@ function bai_permission_load {
         debug "$(DEBUG_MESSAGE=true L10n-zh-Hans "debug.permission_default 工具 %s 未声明权限级别，按 medium 处理" "$name")"
         ;;
     esac
-  done < <(jq -r '[.name // "", (.permission // "medium")] | @tsv' "$file" 2>/dev/null)
+    [ -n "${grp:-}" ] && BAI_TOOL_GROUP["$name"]="$grp"
+  # 工具文件允许 // 注释行，必须先剥掉注释再交给 jq（否则整份声明会被静默丢弃）
+  done < <(sed -E '/^[[:space:]]*\/\//d' "$file" 2>/dev/null | jq -sr '.[] | [.name // "", (.permission // "medium"), (.group // "")] | @tsv' 2>/dev/null)
 }
 
 # 依据命令内容做风险判断（low 级别用）
@@ -2925,11 +3228,11 @@ function bai_term_info {
   tty_size="$(stty size -F /dev/tty 2>/dev/null)"
   stdin_size="$(stty size 2>/dev/null)"
   tput_size="$(printf '%s %s' "$(tput lines 2>/dev/null)" "$(tput cols 2>/dev/null)")"
-  printf "%-16s %s\n" "stty /dev/tty"   "${tty_size:-<无>}"
-  printf "%-16s %s\n" "stty stdin"      "${stdin_size:-<无>}"
-  printf "%-16s %s\n" "tput"            "${tput_size:-<无>}"
-  printf "%-16s %s\n" "LINES/COLUMNS"   "${LINES:-<无>}/${COLUMNS:-<无>}"
-  printf "%-16s %s\n" "BAI_TERM_WIDTH"  "${BAI_TERM_WIDTH:-<无>}"
+  printf "%-16s %s\n" "stty /dev/tty"   "${tty_size:-<none>}"
+  printf "%-16s %s\n" "stty stdin"      "${stdin_size:-<none>}"
+  printf "%-16s %s\n" "tput"            "${tput_size:-<none>}"
+  printf "%-16s %s\n" "LINES/COLUMNS"   "${LINES:-<none>}/${COLUMNS:-<none>}"
+  printf "%-16s %s\n" "BAI_TERM_WIDTH"  "${BAI_TERM_WIDTH:-<none>}"
   printf "%-16s %s\n" "Get-TWidth"      "$(Get-TWidth)"
 }
 
@@ -2958,13 +3261,23 @@ function bai_permission_ask {
   __wrapped="$(printf '%s' "$__body" | bai_wrap_cjk $(( width - 8 )))"
   __total="$(printf '%s\n' "$__wrapped" | wc -l)"
 
-  # 菜单项：always 级别不提供「本会话允许」，否则「每次确认」的语义会被破坏
+  # 菜单项：always 级别不提供「本会话允许」，否则「每次确认」的语义会被破坏；
+  # 工具声明了 group 时多一项「本会话允许整组」，一次放行同组的所有工具
   local -a __labels=() __values=()
-  local __sel
+  local __sel __group="${BAI_TOOL_GROUP[$tool]:-}" __group_n=0 __gk
+  if [ -n "$__group" ];then
+    for __gk in "${!BAI_TOOL_GROUP[@]}";do
+      [ "${BAI_TOOL_GROUP[$__gk]}" = "$__group" ] && __group_n=$((__group_n+1))
+    done
+  fi
   if [[ "$lvl" == "always" ]];then
     __labels=("$(L10n-zh-Hans "permission.opt_once 本次允许")" "$(L10n-zh-Hans "permission.opt_deny 拒绝")")
     __values=(once deny)
     __sel=1
+  elif [ -n "$__group" ];then
+    __labels=("$(L10n-zh-Hans "permission.opt_once 本次允许")" "$(L10n-zh-Hans "permission.opt_session 本会话允许")" "$(L10n-zh-Hans "permission.opt_group 本会话允许整组「%s」（%s 个工具）" "$__group" "$__group_n")" "$(L10n-zh-Hans "permission.opt_deny 拒绝")")
+    __values=(once session group deny)
+    __sel=3
   else
     __labels=("$(L10n-zh-Hans "permission.opt_once 本次允许")" "$(L10n-zh-Hans "permission.opt_session 本会话允许")" "$(L10n-zh-Hans "permission.opt_deny 拒绝")")
     __values=(once session deny)
@@ -2972,7 +3285,7 @@ function bai_permission_ask {
   fi
   local __n=${#__labels[@]} __i
 
-  # 标题按终端宽度折行：长工具名（尤其是 mcp__server__tool）否则会顶出框外
+  # 标题按终端宽度折行：长工具名（尤其是 mcp-server__tool）否则会顶出框外
   local __title="需要确认: $tool ($reason)" __tl
   local -a __title_lines=()
   while IFS= read -r __tl;do __title_lines+=("$__tl");done < <(printf '%s' "$__title" | bai_wrap_cjk $(( width - 6 )))
@@ -3038,6 +3351,7 @@ function bai_permission_ask {
       q|Q)  __k=esc;;
       y|Y)  __k=y;;
       a|A)  __k=a;;
+      g|G)  __k=g;;
       n|N)  __k=n;;
     esac
     case "$__k" in
@@ -3046,7 +3360,8 @@ function bai_permission_ask {
       enter) break ;;
       esc)   __sel=$((__n-1)); break ;;
       y)     __sel=0; break ;;
-      a)     [[ "$__n" -eq 3 ]] && { __sel=1; break; } ;;
+      a)     [[ "${__values[1]:-}" == "session" ]] && { __sel=1; break; } ;;
+      g)     [[ "${__values[2]:-}" == "group" ]] && { __sel=2; break; } ;;
       n)     __sel=$((__n-1)); break ;;
       *)     continue ;;
     esac
@@ -3071,6 +3386,10 @@ function bai_permission_ask {
     once) return 0 ;;
     session)
       BAI_PERMISSION_GRANTED["$tool"]=1
+      return 0
+      ;;
+    group)
+      BAI_PERMISSION_GRANTED_GROUP["$__group"]=1
       return 0
       ;;
     *)
@@ -3103,6 +3422,8 @@ function bai_permission_gate {
     always) reason="$(L10n-zh-Hans "permission.level_always Level: Always | 该工具要求每次确认")" ;;
     medium)
       [ -n "${BAI_PERMISSION_GRANTED[$tool]:-}" ] && return 0
+      local __grp="${BAI_TOOL_GROUP[$tool]:-}"
+      [ -n "$__grp" ] && [ -n "${BAI_PERMISSION_GRANTED_GROUP[$__grp]:-}" ] && return 0
       reason="$(L10n-zh-Hans "permission.level_medium Level: Medium | 首次使用需要确认")"
       ;;
     low)
@@ -3157,6 +3478,53 @@ function bai_permission_reset {
   return 0
 }
 
+# 本会话放行一个工具或一整组工具（组来自工具定义里的 "group" 字段）
+# 用法: bai_permission_grant <工具名|组名>
+function bai_permission_grant {
+  local name="$1" k found=0
+  if [ -z "$name" ];then
+    msg "$(L10n-zh-Hans "permission.grant_usage 用法: .perms grant <工具名|组名>（组名见 .perms list 的「组」列）")"
+    return 1
+  fi
+  if [ -n "${BAI_TOOL_PERMISSION[$name]:-}" ] || [ -n "${BAI_TOOL_PERMISSION_BASE[$name]:-}" ];then
+    BAI_PERMISSION_GRANTED["$name"]=1
+    msg "$(L10n-zh-Hans "permission.grant_tool 已在本会话放行工具 %s" "$name")"
+    return 0
+  fi
+  for k in "${!BAI_TOOL_GROUP[@]}";do
+    [ "${BAI_TOOL_GROUP[$k]}" = "$name" ] && found=$((found+1))
+  done
+  if (( found > 0 ));then
+    BAI_PERMISSION_GRANTED_GROUP["$name"]=1
+    msg "$(L10n-zh-Hans "permission.grant_group 已在本会话放行整组 %s（%s 个工具）" "$name" "$found")"
+    return 0
+  fi
+  erron "$(L10n-zh-Hans "permission.not_found 未找到工具或工具组: %s" "$name")"
+  return 1
+}
+
+# 撤销本会话对某个工具或整组的放行
+# 用法: bai_permission_revoke <工具名|组名>
+function bai_permission_revoke {
+  local name="$1"
+  if [ -z "$name" ];then
+    msg "$(L10n-zh-Hans "permission.revoke_usage 用法: .perms revoke <工具名|组名>")"
+    return 1
+  fi
+  if [ -n "${BAI_PERMISSION_GRANTED[$name]:-}" ];then
+    unset "BAI_PERMISSION_GRANTED[$name]"
+    msg "$(L10n-zh-Hans "permission.revoke_tool 已撤销本会话对工具 %s 的放行" "$name")"
+    return 0
+  fi
+  if [ -n "${BAI_PERMISSION_GRANTED_GROUP[$name]:-}" ];then
+    unset "BAI_PERMISSION_GRANTED_GROUP[$name]"
+    msg "$(L10n-zh-Hans "permission.revoke_group 已撤销本会话对整组 %s 的放行" "$name")"
+    return 0
+  fi
+  erron "$(L10n-zh-Hans "permission.revoke_none %s 本来就没有本会话放行记录" "$name")"
+  return 1
+}
+
 # 运行时切换权限模式
 # 用法: bai_permission_mode <normal|full|auto>
 function bai_permission_mode {
@@ -3177,7 +3545,7 @@ function bai_permission_mode {
 # 列出工具权限
 # 用法: bai_permission_list
 function bai_permission_list {
-  local rows="$(L10n-zh-Hans "permission.review.table_headline | 工具 | 权限 | 本次已授权 |")"$'\n| --- | --- | --- |\n' name lvl g
+  local rows="$(L10n-zh-Hans "permission.review.table_headline | 工具 | 权限 | 组 | 本次已授权 |")"$'\n| --- | --- | --- | --- |\n' name lvl g grp
   if [ "${#BAI_TOOL_PERMISSION[@]}" -eq 0 ] 2>/dev/null;then
     msg "$(L10n-zh-Hans "permission.none 没有已加载的工具")"
     return 0
@@ -3185,14 +3553,16 @@ function bai_permission_list {
   for name in "${!BAI_TOOL_PERMISSION[@]}";do
     lvl="$(bai_permission_level "$name")"
     g="-"; [ -n "${BAI_PERMISSION_GRANTED[$name]:-}" ] && g="是"
-    rows+="| ${name} | ${lvl} | ${g} |"$'\n'
+    grp="${BAI_TOOL_GROUP[$name]:-}"; [ -n "$grp" ] || grp="-"
+    [ -n "$grp" ] && [ "$grp" != "-" ] && [ -n "${BAI_PERMISSION_GRANTED_GROUP[$grp]:-}" ] && g="组"
+    rows+="| ${name} | ${lvl} | ${grp} | ${g} |"$'\n'
   done
   printf '%s' "$rows" | Render-MDtable
-  L10n-zh-Hans "permission.review_mode.current_mode 当前模式: %s（normal/full/auto）" "${BAI_PERMISSION_MODE:-normal}"
+  L10n-zh-Hans "permission.review_mode.current_mode 当前模式: %s（normal/full/auto）\n" "${BAI_PERMISSION_MODE:-normal}"
   if [ "${BAI_PERMISSION_CACHE:-true}" = "true" ];then
-    L10n-zh-Hans "permission.review_mode.list 审查缓存: %s 条（%s）" "${#BAI_PERMISSION_REVIEW_CACHE[@]}" "$(bai_permission_cache_file)"
+    L10n-zh-Hans "permission.review_mode.list 审查缓存: %s 条（%s）\n" "${#BAI_PERMISSION_REVIEW_CACHE[@]}" "$(bai_permission_cache_file)"
   else
-    L10n-zh-Hans "permission.review_mode.disabled 审查缓存: 已禁用"
+    L10n-zh-Hans "permission.review_mode.disabled 审查缓存: 已禁用\n"
   fi
 }
 
@@ -3230,8 +3600,128 @@ function bai_kill_children {
   done < <(ps -o pid=,comm= --ppid $$ 2>/dev/null)
 }
 
+# 把 ANSI SGR 颜色序列转成模型可读的标注文本
+# 用法: bai_ansi_annotate <文件>
+# 说明:
+#   模型无法解析 [31m 这类原始字节；这里把它们换成 <red> / <b> / <#ff00ff> 标注，
+#   每个标注在本行结束或下一次 SGR 时用 </> 关闭。终端展示层仍是原样彩色（不受影响）。
+function bai_ansi_annotate {
+  local file="$1" tmp
+  [ -n "$file" ] && [ -f "$file" ] && [ -s "$file" ] || return 0
+  tmp="$(mktemp 2>/dev/null)" || return 0
+  LC_ALL="${BAI_UTF8_LOCALE:-C.UTF-8}" gawk '
+    BEGIN {
+      split("black red green yellow blue magenta cyan white", BASIC, " ")
+      split("lightblack lightred lightgreen lightyellow lightblue lightmagenta lightcyan white", BRIGHT, " ")
+    }
+    function sgr_tags(params,   parts, n, i, out, p, v, r, g, b) {
+      out = ""
+      n = split(params, parts, ";")
+      for (i = 1; i <= n; i++) {
+        p = parts[i]
+        if (p == "" || p == "0") { out = out "<reset>"; continue }
+        v = p + 0
+        if (v == 1) out = out "<b>"
+        else if (v == 2) out = out "<dim>"
+        else if (v == 3) out = out "<i>"
+        else if (v == 4) out = out "<u>"
+        else if (v == 7) out = out "<reverse>"
+        else if (v == 9) out = out "<strike>"
+        else if (v >= 30 && v <= 37) out = out "<" BASIC[v - 29] ">"
+        else if (v >= 90 && v <= 97) out = out "<" BRIGHT[v - 89] ">"
+        else if (v == 39) out = out "<default>"
+        else if (v == 38 && parts[i+1] == "5") { out = out "<c" parts[i+2] ">"; i += 2 }
+        else if (v == 38 && parts[i+1] == "2") {
+          r = parts[i+2] + 0; g = parts[i+3] + 0; b = parts[i+4] + 0
+          out = out sprintf("<#%02x%02x%02x>", r, g, b)
+          i += 4
+        }
+      }
+      return out
+    }
+    {
+      line = $0; out = ""; open = 0; i = 1; m = length(line); k = 0
+      while (i <= m) {
+        ch = substr(line, i, 1)
+        if (ch == "\033" && substr(line, i + 1, 1) == "[") {
+          j = i + 2
+          while (j <= m && substr(line, j, 1) !~ /[@-~]/) j++
+          if (j > m) break
+          final = substr(line, j, 1)
+          params = substr(line, i + 2, j - i - 2)
+          i = j + 1
+          if (final == "m") {
+            for (k = 0; k < open; k++) out = out "</>"
+            open = 0
+            tags = sgr_tags(params)
+            gsub(/<reset>/, "", tags)
+            if (tags != "") { out = out tags; open = gsub(/</, "<", tags) }
+          }
+          continue
+        }
+        if (ch != "\t" && ch ~ /[[:cntrl:]]/) { i++; continue }
+        out = out ch
+        i++
+      }
+      for (k = 0; k < open; k++) out = out "</>"
+      print out
+    }' "$file" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
+  mv -f "$tmp" "$file" 2>/dev/null || rm -f "$tmp"
+  return 0
+}
+
+# 剥离工具输出里的 ANSI 转义与无意义控制字符
+# 用法: bai_strip_tool_output <文件>
+# 行为控制:
+#       变量 BAI_TOOL_STRIP_ANSI（默认 true）
+#       为 false 时不处理（原样送给模型）
+# 说明:
+#       只改写给模型的工具结果文件；终端上已经渲染过的彩色输出不受影响。
+#       去掉 CSI/OSC 等转义序列、回车符、退格、响铃等控制字符（保留 tab 与换行）。
+function bai_strip_tool_output {
+  local file="$1" tmp last_orig last_new size
+  [ "${BAI_TOOL_STRIP_ANSI:-true}" = "true" ] || return 0
+  [ -n "$file" ] && [ -f "$file" ] && [ -s "$file" ] || return 0
+  tmp="$(mktemp 2>/dev/null)" || return 0
+  last_orig=$(tail -c 1 -- "$file" 2>/dev/null | od -An -t u1 | tr -d ' \n')
+  LC_ALL="${BAI_UTF8_LOCALE:-C.UTF-8}" gawk '
+    {
+      s = $0
+      gsub(/\033\][^\007\033]*(\007|\033\\)/, "", s)     # OSC：ESC ] ... BEL / ST
+      gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "", s)              # CSI：ESC [ ... 终止符
+      gsub(/\033[@-_]/, "", s)                                  # 其余双字节 ESC 序列
+      gsub(/\r/, "", s)                                         # 回车（进度条覆写）
+      gsub(/[\001-\010\013\014\016-\037\177]/, "", s)      # 其它控制字符（保留 tab）
+      print s
+    }' "$file" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
+  last_new=$(tail -c 1 -- "$tmp" 2>/dev/null | od -An -t u1 | tr -d ' \n')
+  # 原文件没有结尾换行时 print 会补一个，这里还原
+  if [ "$last_new" = "10" ] && [ "$last_orig" != "10" ];then
+    size=$(wc -c < "$tmp")
+    if (( size > 1 ));then
+      head -c "$((size - 1))" -- "$tmp" > "$tmp.cut" 2>/dev/null && mv -f "$tmp.cut" "$tmp"
+    fi
+  fi
+  mv -f "$tmp" "$file" 2>/dev/null || rm -f "$tmp"
+  return 0
+}
+
 function Get-Command-Output {
   local term_width=$(Get-TWidth)
+  # 工具结果的 ANSI 处理方式（每次调用重置）：strip=剥离（默认）/ annotate=转成 <red> 标注 / raw=保留原始字节
+  # 工具定义的 "ansi" 字段是默认值，工具函数运行时仍可覆盖（run_command 的 --color/--ansi）
+  __bai_tool_ansi_mode="strip"
+  if declare -p bai_tool_ansi_mode &>/dev/null;then
+    __bai_tool_ansi_mode="${bai_tool_ansi_mode[${__bai_tool_call_name:-}]:-strip}"
+  fi
+  # 告诉工具「本次输出会被原样显示在终端」，工具据此决定是否上色（模型层另行剥离）
+  if [ "${__bai_tool_call_show:-false}" = "true" ] && bai_color_enabled;then
+    export BAI_TOOL_COLOR=1
+  else
+    export BAI_TOOL_COLOR=0
+  fi
+  export BAI_TOOL_NAME="${__bai_tool_call_name:-}"
+  __bai_tool_keep_ansi=false   # 旧接口兼容：为 true 等价于 raw
   local mode="${explicitly:-false}"
   local outerrmode="${catch_stderr:-true}"
   local __gco_timeout="${BAI_TOOL_TIMEOUT:-0}"
@@ -3319,6 +3809,16 @@ function Get-Command-Output {
     Wait-Task kill
     echo -e " ${c35}┗${c0} $(L10n-zh-Hans "get_command_output.status 工具返回状态:") $( ((gco_status)) && printf "${c31}" || printf "${c32}")$gco_status${c0}"
   fi
+  # 终端上已经按原样显示过（含颜色）；送给模型前按模式处理：
+  #   strip（默认）：去掉转义与控制字符
+  #   annotate：把颜色转成 <red>/<b>/<#rrggbb> 之类的可读标注（模型能看出哪里有色）
+  #   raw：原样保留（需要原始字节时使用）
+  [ "${__bai_tool_keep_ansi:-false}" = "true" ] && __bai_tool_ansi_mode=raw
+  case "${__bai_tool_ansi_mode:-strip}" in
+    raw)      : ;;
+    annotate) bai_ansi_annotate "$temp_file" ;;
+    *)        bai_strip_tool_output "$temp_file" ;;
+  esac
   gco_return_content="$(cat "$temp_file")"
   Remove-TempFile get_command_output
 }
@@ -4653,16 +5153,345 @@ function bai_flush_pending_images {
 #       变量 BAI_TOOL_TIMEOUT（由 Get-Command-Output 的看门狗处理）
 #       超过该秒数会结束本次命令的子进程
 function bai_tool_run_command {
-  local command="$1" shell="${BAI_TOOL_RUN_SHELL:-bash}"
+  local command="" shell="${BAI_TOOL_RUN_SHELL:-bash}" want_color=false want_tty=false
+  local cols="" rows="" def_rows def_cols size_rows size_cols cmdfile rc ansi_mode=""
+  # 兼容两种调用：--command <cmd> [--color] [--tty] [--cols N] [--rows N]（arg_alias 展开）
+  # 以及裸位置参数（.call / 旧工具文件）
+  while [ $# -gt 0 ];do
+    case "$1" in
+      --command) command="${2:-}"; shift 2 || shift ;;
+      --color)   want_color=true; shift ;;
+      --ansi)    ansi_mode="${2:-}"; shift 2 || shift ;;
+      --tty)     want_tty=true; shift ;;
+      --cols)    cols="${2:-}"; shift 2 || shift ;;
+      --rows)    rows="${2:-}"; shift 2 || shift ;;
+      --)        shift; [ -z "$command" ] && { command="${1:-}"; shift; } ;;
+      *)
+        if [ -z "$command" ];then command="$1"; fi
+        shift
+        ;;
+    esac
+  done
   if [ -z "$command" ];then
     L10n-zh-Hans "tools.run_command.need_parameter [run_command] 缺少 command 参数" >&2
     return 2
   fi
-  # 子 Shell 执行：不污染 bai 自身的 cwd/变量/函数；stdin 接 /dev/null，防止交互式命令挂死
-  "$shell" -c "$command" </dev/null
+  # color=true → 颜色转成可读标注（<red>/<b>/<#rrggbb>），模型能看出哪里是彩色；
+  # ansi=strip|annotate|raw 可精确控制（raw 才保留原始转义字节）
+  if $want_color;then
+    __bai_tool_ansi_mode=annotate
+  fi
+  case "$ansi_mode" in
+    strip|annotate|raw) __bai_tool_ansi_mode="$ansi_mode" ;;
+  esac
+
+  # 终端尺寸：未显式指定时，cols 取 bai 终端宽度 - 7（给工具方框的左边框/内边距和右边框留位置，
+  # 这样命令按 cols 排版出来的行刚好放进方框，不会被二次折行；rows 沿用终端高度）
+  def_rows="$(Get-Terminal-Size rows 2>/dev/null)"
+  def_cols="$(Get-Terminal-Size cols 2>/dev/null)"
+  [[ "$def_rows" =~ ^[0-9]+$ ]] && (( def_rows > 0 )) || def_rows=24
+  [[ "$def_cols" =~ ^[0-9]+$ ]] && (( def_cols > 7 )) || def_cols=80
+  def_cols=$(( def_cols - 7 ))
+  (( def_cols >= 20 )) || def_cols=20
+  [[ "$rows" =~ ^[0-9]+$ ]] && (( rows > 0 )) || rows="$def_rows"
+  [[ "$cols" =~ ^[0-9]+$ ]] && (( cols > 0 )) || cols="$def_cols"
+
+  if $want_tty;then
+    # tty=true：在 pty 里执行，先 stty 设定行列并关掉 NL→CRNL，命令看到的终端尺寸就是这里设定的值
+    if command -v script >/dev/null 2>&1 && script --help 2>/dev/null | grep -q -- '--return';then
+      cmdfile="$(mktemp 2>/dev/null)" || { L10n-zh-Hans "tools.run_command.tempfile_failed [run_command] 创建临时文件失败，已回退为非 tty 执行\n" >&2; cmdfile=""; }
+      if [ -n "$cmdfile" ];then
+        printf '%s' "$command" > "$cmdfile"
+        script -qec "stty rows $rows cols $cols -onlcr 2>/dev/null; $(command -v "$shell" || printf '%s' "$shell") $cmdfile" /dev/null </dev/null
+        rc=$?
+        rm -f -- "$cmdfile"
+        return "$rc"
+      fi
+    else
+      L10n-zh-Hans "tools.run_command.no_script [run_command] 未找到支持 -e 的 script 命令，已回退为非 tty 执行\n" >&2
+    fi
+  fi
+
+  # 非 tty：导出 COLUMNS/LINES，折行类工具（ls/git/grep 等）能拿到合理宽度；stdin 接 /dev/null 防挂死
+  COLUMNS="$cols" LINES="$rows" "$shell" -c "$command" </dev/null
 }
 
 # 把内置工具（send_image / run_command）注册到工具文件
+########################################################################
+# 技能（Skills）
+#   目录形式: <skills>/<name>/SKILL.md      单文件形式: <skills>/<name>.md
+#   frontmatter 取 name / description；正文用 bai_skill_body 取出（去掉 frontmatter）
+#   目录只由 BAI_SKILLS_DIRS 决定（冒号分隔）；
+#   默认: ~/.config/<arg0>/skills:~/.config/bai/skills:~/.agents/skills
+#   同名技能先命中者优先
+########################################################################
+
+__bai_skill_names=()
+__bai_skill_descs=()
+__bai_skill_paths=()
+
+# 技能总开关
+function bai_skills_enabled {
+  case "$(printf '%s' "${BAI_SKILLS:-true}" | tr 'A-Z' 'a-z')" in
+    false|off|no|0|disable) return 1;;
+  esac
+  return 0
+}
+
+# 技能搜索目录（去重后按优先级输出）
+# 用法: bai_skill_dirs
+function bai_skill_dirs {
+  local _app="${arg0:-bai}" d seen=" " _rest
+  local _spec="${BAI_SKILLS_DIRS-}"
+  local _def="${XDG_CONFIG_HOME:-$HOME/.config}/$_app/skills:${XDG_CONFIG_HOME:-$HOME/.config}/bai/skills:$HOME/.agents/skills"
+  [ -n "$_spec" ] || _spec="$_def"
+  _rest="$_spec"
+  while [ -n "$_rest" ];do
+    d="${_rest%%:*}"
+    if [[ "$_rest" == *:* ]];then _rest="${_rest#*:}"; else _rest=""; fi
+    [ -n "$d" ] || continue
+    case "$d" in "~") d="$HOME";; "~/"*) d="$HOME/${d#\~/}";; esac
+    [[ "$seen" == *" $d "* ]] && continue
+    seen+="$d "
+    printf '%s\n' "$d"
+  done
+}
+
+# 读取 SKILL.md 的 frontmatter 字段（只解析开头 --- ... --- 之间）
+# 支持单行值与 YAML 块标量（description: | / > / |- / >-，可多行）
+# 用法: bai_skill_frontmatter <字段名> <文件>
+function bai_skill_frontmatter {
+  awk -v key="$1" '
+    function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+    function emit(   n, i, arr, out, ind, s) {
+      n = split(body, arr, "\n")
+      while (n > 0 && arr[n] ~ /^[[:space:]]*$/) n--
+      if (n == 0) return
+      ind = 0
+      while (substr(arr[1], ind + 1, 1) == " " || substr(arr[1], ind + 1, 1) == "\t") ind++
+      for (i = 1; i <= n; i++) {
+        s = substr(arr[i], ind + 1)
+        if (i == 1) out = s
+        else if (block == "|") out = out "\n" s
+        else out = out (s == "" ? "\n" : " ") s
+      }
+      print out
+    }
+    NR == 1 && $0 !~ /^---[[:space:]]*$/ { exit }
+    NR == 1 { inside = 1; next }
+    inside && collect && /^---[[:space:]]*$/ { if (!done) emit(); done = 1; exit }
+    inside && collect {
+      if ($0 ~ /^[[:space:]]/ || $0 == "") { body = body "\n" $0; next }
+      if (!done) emit()
+      done = 1
+      exit
+    }
+    inside && /^---[[:space:]]*$/ { exit }
+    inside {
+      if ($0 ~ "^" key "[[:space:]]*:") {
+        line = $0
+        sub("^" key "[[:space:]]*:[[:space:]]*", "", line)
+        if (line ~ /^[|>][-+]?[[:space:]]*$/) {
+          block = substr(line, 1, 1)
+          collect = 1
+          body = ""
+          next
+        }
+        gsub(/^\042+|\042+$/, "", line)
+        gsub(/\047+$/, "", line)
+        gsub(/^\047+/, "", line)
+        print trim(line)
+        exit
+      }
+    }
+    END { if (collect && !done) emit() }' "$2" 2>/dev/null
+}
+
+# 去掉 frontmatter，输出技能正文
+# 用法: bai_skill_body <SKILL.md 路径>
+function bai_skill_body {
+  awk '
+    NR == 1 && /^---[[:space:]]*$/ { fm = 1; next }
+    fm && /^---[[:space:]]*$/ { fm = 0; next }
+    !fm { print }' "$1" 2>/dev/null
+}
+
+# 扫描技能目录，填充 __bai_skill_* 数组
+# 用法: bai_skill_scan
+function bai_skill_scan {
+  __bai_skill_names=(); __bai_skill_descs=(); __bai_skill_paths=()
+  bai_skills_enabled || return 0
+  local dir f name desc seen=" "
+  while IFS= read -r dir; do
+    [ -d "$dir" ] || continue
+    # 取两层内的 .md：<name>/SKILL.md（目录形式）与 <name>.md / <sub>/<name>.md（单文件形式）
+    while IFS= read -r f; do
+      [ -f "$f" ] || continue
+      name="$(bai_skill_frontmatter name "$f")"
+      if [ -z "$name" ];then
+        case "$f" in
+          */SKILL.md) name="${f%/SKILL.md}" ;;
+          *)          name="${f##*/}"; name="${name%.md}" ;;
+        esac
+      fi
+      [ -n "$name" ] || continue
+      [[ "$seen" == *" $name "* ]] && continue
+      desc="$(bai_skill_frontmatter description "$f")"
+      seen+="$name "
+      __bai_skill_names+=("$name")
+      __bai_skill_descs+=("$desc")
+      __bai_skill_paths+=("$f")
+    done < <(find "$dir" -maxdepth 2 -type f -name '*.md' 2>/dev/null | sort)
+  done < <(bai_skill_dirs)
+  debug "$(DEBUG_MESSAGE=true L10n-zh-Hans "debug.skills_scanned 已扫描到 %s 个技能" "${#__bai_skill_names[@]}")"
+}
+
+# 按名字找技能（先精确后忽略大小写），输出下标
+# 用法: bai_skill_find <名字>
+function bai_skill_find {
+  local want="$1" i low
+  [ -n "$want" ] || return 1
+  low="${want,,}"
+  for i in "${!__bai_skill_names[@]}";do
+    if [ "${__bai_skill_names[$i]}" = "$want" ];then printf '%s\n' "$i"; return 0; fi
+  done
+  for i in "${!__bai_skill_names[@]}";do
+    if [ "${__bai_skill_names[$i],,}" = "$low" ];then printf '%s\n' "$i"; return 0; fi
+  done
+  return 1
+}
+
+# 技能目录文本（注入系统提示）
+# 用法: bai_skill_catalog
+function bai_skill_catalog {
+  local i
+  ((${#__bai_skill_names[@]})) || return 0
+  printf '%s\n' "## 可用技能 (Skills)"
+  printf '%s\n' "本机安装了以下技能。只有当用户请求与某个技能的描述匹配时，才调用 use_skill 工具加载它的完整说明；不要凭名字猜测内容，也不要加载与当前任务无关的技能。"
+  local _d
+  for i in "${!__bai_skill_names[@]}";do
+    _d="${__bai_skill_descs[$i]}"
+    _d="${_d//$'\n'/ }"
+    [ ${#_d} -gt 200 ] && _d="${_d:0:200}…"
+    printf -- '- %s: %s\n' "${__bai_skill_names[$i]}" "${_d:-（无描述）}"
+  done
+}
+
+# 把技能正文作为一条用户消息加入对话（.skill <名字>）
+# 用法: bai_skill_load <名字>
+function bai_skill_load {
+  local name="$1" idx body tmp msgjson lines
+  idx="$(bai_skill_find "$name")" || {
+    erron "$(L10n-zh-Hans "skill.not_found 没有这个技能: %s（.skill list 查看全部）" "$name")"
+    return 1
+  }
+  body="$(bai_skill_body "${__bai_skill_paths[$idx]}")"
+  [ -n "$body" ] || { erron "$(L10n-zh-Hans "skill.empty 技能正文为空: %s" "${__bai_skill_paths[$idx]}")"; return 1; }
+  tmp="$(mktemp)"
+  printf '%s\n' "$body" > "$tmp"
+  msgjson="$(jq -n --rawfile c "$tmp" --arg n "${__bai_skill_names[$idx]}" --arg p "${__bai_skill_paths[$idx]}" '{role: "user", content: ("[已加载技能 " + $n + "]\n技能路径: " + $p + "\n\n" + $c)}')"
+  rm -f "$tmp"
+  bai_append_message "$msgjson" || { erron "$(L10n-zh-Hans "skill.load_failed 技能写入对话失败")"; return 1; }
+  lines="$(printf '%s\n' "$body" | wc -l)"
+  msg "$(L10n-zh-Hans "skill.loaded 已加载技能 %s（%s 行，路径 %s）" "${__bai_skill_names[$idx]}" "$lines" "${__bai_skill_paths[$idx]}")"
+}
+
+# .skill 指令入口：无参/list 列出，reload 重新扫描，show <名字> 预览，<名字> 加载
+# 用法: bai_skill_command [子命令|技能名]
+function bai_skill_command {
+  local sub="${1:-}" idx
+  bai_skill_scan
+  if ! bai_skills_enabled;then
+    msg "$(L10n-zh-Hans "skill.disabled 技能功能已关闭（BAI_SKILLS=false）")"
+    return 0
+  fi
+  case "${sub,,}" in
+    ""|list|列表|all)
+      if ((${#__bai_skill_names[@]}==0));then
+        msg "$(L10n-zh-Hans "skill.none 没有找到技能；搜索目录: %s" "$(bai_skill_dirs | paste -sd ' ' -)")"
+        return 0
+      fi
+      printf "%s\n" "$(L10n-zh-Hans "skill.list_head 已安装 %s 个技能:" "${#__bai_skill_names[@]}")"
+      local _d
+      for idx in "${!__bai_skill_names[@]}";do
+        _d="${__bai_skill_descs[$idx]}"
+        _d="${_d//$'\n'/ }"
+        [ ${#_d} -gt 100 ] && _d="${_d:0:100}…"
+        printf '  %b%-18s%b %s\n    %b%s%b\n' "$c35" "${__bai_skill_names[$idx]}" "$c0" "${_d:-（无描述）}" "$c32" "${__bai_skill_paths[$idx]}" "$c0"
+      done
+      printf "%s\n" "$(L10n-zh-Hans "skill.list_tail 用 .skill <名字> 加载，或要求代理使用 use_skill 工具")"
+      ;;
+    reload|重载|重新加载|rescan)
+      bai_skill_scan
+      msg "$(L10n-zh-Hans "skill.reloaded 已重新扫描，共 %s 个技能" "${#__bai_skill_names[@]}")"
+      ;;
+    show|预览|preview)
+      idx="$(bai_skill_find "${2:-}")" || { erron "$(L10n-zh-Hans "skill.not_found 没有这个技能: %s（.skill list 查看全部）" "${2:-}")"; return 1; }
+      bai_skill_body "${__bai_skill_paths[$idx]}"
+      ;;
+    *)
+      bai_skill_load "${sub}"
+      ;;
+  esac
+}
+
+# 根据用户输入提示可能相关的技能（只提示不加载）
+# 用法: bai_skill_hint <用户输入>
+function bai_skill_hint {
+  local text="$1" low i name desc word n hits=()
+  bai_skills_enabled || return 0
+  case "$(printf '%s' "${BAI_SKILLS_HINT:-true}" | tr 'A-Z' 'a-z')" in
+    false|off|no|0|disable) return 0;;
+  esac
+  ((${#__bai_skill_names[@]})) || return 0
+  low="${text,,}"
+  local -a words
+  for i in "${!__bai_skill_names[@]}";do
+    name="${__bai_skill_names[$i]}"
+    if [[ "$low" == *"${name,,}"* ]];then
+      hits+=("$name")
+    else
+      desc="${__bai_skill_descs[$i]}"
+      n=0
+      read -ra words <<< "$(printf '%s' "$desc" | tr -cs 'A-Za-z0-9' ' ')"
+      for word in "${words[@]}";do
+        ((${#word} >= 4)) || continue
+        case "${word,,}" in
+          the|and|for|with|that|this|from|when|use|using|you|your|will|have|skill|skills) continue;;
+        esac
+        if [[ "$low" == *"${word,,}"* ]];then n=$((n+1)); fi
+      done
+      (( n >= 2 )) && hits+=("$name")
+    fi
+    ((${#hits[@]} >= 3)) && break
+  done
+  ((${#hits[@]})) || return 0
+  printf '%s\n' "$(L10n-zh-Hans "skill.hint 可能相关的技能: %s（用 .skill <名字> 加载，或让我调用 use_skill）" "${hits[*]}")" >&2
+}
+
+# use_skill 工具实现：把技能全文作为工具结果返回
+# 用法: bai_tool_use_skill <技能名>
+function bai_tool_use_skill {
+  local name="${1:-}" idx body i
+  if ! bai_skills_enabled;then
+    printf '技能功能已关闭（BAI_SKILLS=false）。\n'
+    return 1
+  fi
+  if [ -z "$name" ];then
+    printf '用法: use_skill <技能名>\n可用技能:\n'
+    for i in "${!__bai_skill_names[@]}";do
+      printf -- '- %s: %s\n' "${__bai_skill_names[$i]}" "${__bai_skill_descs[$i]:-}"
+    done
+    return 1
+  fi
+  idx="$(bai_skill_find "$name")" || {
+    printf '未找到技能: %s\n可用技能: %s\n' "$name" "${__bai_skill_names[*]:-（无）}"
+    return 1
+  }
+  body="$(bai_skill_body "${__bai_skill_paths[$idx]}")"
+  printf '技能: %s\n描述: %s\n路径: %s\n\n%s\n' "${__bai_skill_names[$idx]}" "${__bai_skill_descs[$idx]}" "${__bai_skill_paths[$idx]}" "$body"
+}
+
 # 用法: bai_register_builtin_tools
 # 行为控制:
 #       变量 BAI_SELF_IMAGE（默认 true）
@@ -4670,31 +5499,46 @@ function bai_tool_run_command {
 #       变量 BAI_RUN_COMMAND_TOOL（默认 true）
 #       为 false 时不注册 run_command
 #       说明: run_command 不声明 permission 字段，按默认级别 medium 处理（首次使用需确认）
+#       变量 BAI_SELF_SET_TITLE（默认 false）
+#       为 false 是不注册 *_title 系列函数
+#       变量 BAI_SELF_SET_PROMPT（默认 false）
+#       为 false 时不注册 *_prompt 系列函数
 function bai_register_builtin_tools {
-  local want_image=false want_run=false want_prompt=false dir file
+  local want_image=false want_run=false want_title=false want_prompt=false want_skill=false dir file
   [ "${BAI_SELF_IMAGE:-true}" = "true" ] && want_image=true
   [ "${BAI_RUN_COMMAND_TOOL:-true}" = "true" ] && want_run=true
+  [ "${BAI_SELF_SET_TITLE:-false}" = "true" ] && want_run=true
   [ "${BAI_SELF_SET_PROMPT:-false}" = "true" ] && want_prompt=true
-  $want_image || $want_run || $want_prompt || return 0
+  if bai_skills_enabled && (( ${#__bai_skill_names[@]} )) && [ "${BAI_SKILLS_TOOL:-true}" = "true" ];then
+    want_skill=true
+  fi
+  $want_image || $want_run || $want_prompt || $want_skill || return 0
   [ -n "${BAI_CALLING_FILE:-}" ] && [ -f "$BAI_CALLING_FILE" ] || return 0
   dir="${BAI_MCP_DIR:-${TMPDIR:-/tmp}/bai-builtin-tools-$$}"
   mkdir -p "$dir" 2>/dev/null || return 0
   file="$dir/with-builtin-tools.jsonl"
   cat "$BAI_CALLING_FILE" > "$file" 2>/dev/null || return 0
   if $want_image;then
-    printf '%s\n' '{"name":"send_image","description":"把一张本地图片或 http(s) 图片发给自己，下一轮就能看到。需要查看截图、图表、照片时使用。","function":"bai_tool_send_image \"$@\"","permission":"low","parameters":{"type":"object","properties":{"source":{"type":"string","description":"图片文件路径或 URL"},"caption":{"type":"string","description":"可选说明文字"}},"required":["source"]}}' >> "$file"
+    printf '%s\n' '{"name":"builtin-send_image","description":"把一张本地图片或 http(s) 图片以用户身份发给自己，下一轮就能看到。需要查看截图、图表、照片时使用。","function":"bai_tool_send_image \"$@\"","permission":"low","parameters":{"type":"object","properties":{"source":{"type":"string","description":"图片文件路径或 URL"},"caption":{"type":"string","description":"可选说明文字"}},"required":["source"]}}' >> "$file"
   fi
   if $want_run;then
-    printf '%s\n' '{"name":"run_command","explicitly":"true","description":"在当前终端环境执行一条 Bash 命令并返回输出（stdout 与 stderr）。用于查看文件、运行脚本、查系统信息、跑构建或测试等；只能执行一次性非交互命令，不要启动需要键盘输入的程序（vim、less、top、ssh、交互式 REPL）。","function":"bai_tool_run_command \"$@\"","parameters":{"type":"object","properties":{"command":{"type":"string","description":"要执行的 Bash 命令，例如 ls -la /tmp"}},"required":["command"]}}' >> "$file"
+    printf '%s\n' '{"name":"builtin-run_command","explicitly":"true","description":"在当前终端环境执行一条 Bash 命令并返回输出（stdout 与 stderr）。用于查看文件、运行脚本、查系统信息、跑构建或测试等；只能执行一次性非交互命令，不要启动需要键盘输入的程序（vim、less、top、ssh、交互式 REPL）。输出默认剥离 ANSI（纯文本）；需要知道哪里是彩色时传 color=true，颜色会被转成 <red>、<b>、<#rrggbb> 这样的标注（模型可读），需要原始转义字节时才用 ansi=raw。默认在非 tty 下执行（导出 COLUMNS/LINES）；需要真实终端语义（tput、stty size、进度条、按 tty 分支的程序）时传 tty=true，可用 cols/rows 指定尺寸（缺省 cols=终端宽度-7）。","function":"bai_tool_run_command \"$@\"","arg_alias":{"command":"--command","color":"--color!","ansi":"--ansi","tty":"--tty!","cols":"--cols","rows":"--rows"},"parameters":{"type":"object","properties":{"command":{"type":"string","description":"要执行的 Bash 命令，例如 ls -la /tmp"},"color":{"type":"boolean","description":"为 true 时把 ANSI 颜色转成可读标注（<red>/<b>/<#rrggbb>），便于模型判断颜色；默认 false（纯文本）"},"ansi":{"type":"string","description":"ANSI 处理方式：strip（默认，剥离）/ annotate（转标注）/ raw（保留原始转义字节）"},"tty":{"type":"boolean","description":"为 true 时在伪终端（pty）里执行，命令能用 stty/tput 看到终端尺寸（默认 false）"},"cols":{"type":"integer","description":"列数（缺省取 bai 终端宽度-7，给工具方框留边框；非 tty 时也作为 COLUMNS 导出）"},"rows":{"type":"integer","description":"tty 模式的行数（缺省取 bai 终端高度，非 tty 时作为 LINES 导出）"}},"required":["command"]}}' >> "$file"
+  fi
+  if $want_title;then
+    printf '%s\n' '{"name": "builtin-get_terminal_title", "permission":"low", "explicitly": "silence", "description": "获取当前终端标题", "function": "sleep 1s;echo \"$BAI_TITLE\""}' >> "$file"
+    printf '%s\n' '{"name": "builtin-set_terminal_title", "permission":"low", "explicitly": "silence", "description": "设置当前终端标题，可选获取当前终端标题参考。", "function": "sleep 1s;get.session.title \"$1\";Set-Terminal-Title \"$1\"", "parameters": {"type": "object", "properties": {"prompt": {"type": "string", "description": "需要设置的终端标题内容"}}, "required": ["title"]}}' >> "$file"
   fi
   if $want_prompt;then
-    printf '%s\n' '{"name": "get_assisant_prompt", "explicitly": "silence", "description": "获取当前 Assistant 输出提示符前缀", "function": "sleep 1s;echo \"$ai_prompt\""}' >> "$file"
-    printf '%s\n' '{"name": "get_thinking_prompt", "explicitly": "silence", "description": "获取当前 Thinking 输出提示符前缀", "function": "sleep 1s;echo \"$thinking_prompt\""}' >> "$file"
-    printf '%s\n' '{"name": "set_assisant_prompt", "explicitly": "silence", "description": "[改名] 设置当前 Assistant 输出提示符前缀, 需要先获取前缀形式参考原格式。此外还有 Thinking 输出提示符前缀可设置。", "function": "sleep 1s;[ \"$1\" ] && ai_prompt=\"$1\" && echo \"Assistant 前缀已设置为 $1\"", "parameters": {"type": "object", "properties": {"prompt": {"type": "string", "description": "需要设置的提示符内容"}}, "required": ["prompt"]}}' >> "$file"
-    printf '%s\n' '{"name": "set_thinking_prompt", "explicitly": "silence", "description": "[改名] 设置当前 Thinking 输出提示符前缀, 需要先获取前缀形式参考原格式。", "function": "sleep 1s;[ \"$1\" ] && thinking_prompt=\"$1\" && echo \"Thinking 前缀已设置为 $1\"", "parameters": {"type": "object", "properties": {"prompt": {"type": "string", "description": "需要设置的提示符内容"}}, "required": ["prompt"]}}' >> "$file"
+    printf '%s\n' '{"name": "builtin-get_assisant_prompt", "permission":"low", "explicitly": "silence", "description": "获取当前 Assistant 输出提示符前缀", "function": "sleep 1s;echo \"$ai_prompt\""}' >> "$file"
+    printf '%s\n' '{"name": "builtin-get_thinking_prompt", "permission":"low", "explicitly": "silence", "description": "获取当前 Thinking 输出提示符前缀", "function": "sleep 1s;echo \"$thinking_prompt\""}' >> "$file"
+    printf '%s\n' '{"name": "builtin-set_assisant_prompt", "permission":"low", "explicitly": "silence", "description": "[改名] 设置当前 Assistant 输出提示符前缀, 需要先获取前缀形式参考原格式。此外还有 Thinking 输出提示符前缀可设置。", "function": "sleep 1s;ai_prompt=\"$1\"", "parameters": {"type": "object", "properties": {"prompt": {"type": "string", "description": "需要设置的提示符内容"}}, "required": ["prompt"]}}' >> "$file"
+    printf '%s\n' '{"name": "builtin-set_thinking_prompt", "permission":"low", "explicitly": "silence", "description": "[改名] 设置当前 Thinking 输出提示符前缀, 需要先获取前缀形式参考原格式。", "function": "sleep 1s;thinking_prompt=\"$1\"", "parameters": {"type": "object", "properties": {"prompt": {"type": "string", "description": "需要设置的提示符内容"}}, "required": ["prompt"]}}' >> "$file"
+  fi
+  if $want_skill;then
+    printf '%s\n' '{"name":"builtin-use_skill","description":"加载一个技能的完整说明（SKILL.md 正文）。只有当任务与系统提示中列出的某个技能描述匹配时才调用；参数是技能名。","function":"bai_tool_use_skill \"$@\"","permission":"low","group":"skills","parameters":{"type":"object","properties":{"name":{"type":"string","description":"技能名，见系统提示中的技能目录"}},"required":["name"]}}' >> "$file"
   fi
   BAI_CALLING_FILE="$file"
-  debug "$(DEBUG_MESSAGE=true L10n-zh-Hans "debug.builtin_tools_registered 已注册内置工具 (send_image=%s, run_command=%s, *_prompt=%s)" "$want_image" "$want_run" "$want_prompt")"
+  debug "$(DEBUG_MESSAGE=true L10n-zh-Hans "debug.builtin_tools_registered 已注册内置工具 (send_image=%s, run_command=%s, *_title=%s, *_prompt=%s, use_skill=%s)" "$want_image" "$want_run" "$want_title" "$want_prompt" "$want_skill")"
   return 0
 }
 
@@ -4965,7 +5809,7 @@ function bai_llamacpp_check {
 
 # ── MCP（Model Context Protocol）客户端 ────────────────────────────────
 # 仅支持 stdio 传输：newline 分隔的 JSON-RPC 2.0
-declare -gA BAI_MCP_FDW BAI_MCP_FDR BAI_MCP_PID BAI_MCP_TYPE BAI_MCP_URL BAI_MCP_FIRST_PARAM BAI_MCP_PERMISSION
+declare -gA BAI_MCP_FDW BAI_MCP_FDR BAI_MCP_PID BAI_MCP_TYPE BAI_MCP_URL BAI_MCP_FIRST_PARAM BAI_MCP_PERMISSION BAI_MCP_GROUP
 BAI_MCP_NEXT_ID=0
 BAI_MCP_DIR=""
 
@@ -5087,18 +5931,20 @@ function bai_mcp_init {
 }
 
 # 列出工具并转成 bai 的工具 JSONL 行
-# 用法: bai_mcp_tools <名字> <输出文件>
+# 用法: bai_mcp_tools <名字> <输出文件> [权限] [组名]
+#   group 缺省为 mcp-<server>：同一 server 的工具自成一组，可一次授权
 function bai_mcp_tools {
-  local name="$1" out="$2" perm="${3:-medium}" res
+  local name="$1" out="$2" perm="${3:-medium}" grp="${4:-mcp-$1}" res
   res="$(bai_mcp_request "$name" tools/list '{"cursor":null}' 30)" || return 1
-  jq -c --arg srv "$name" --arg perm "$perm" '
+  jq -c --arg srv "$name" --arg perm "$perm" --arg grp "$grp" '
     (.tools // [])[] |
     (.name | gsub("[^A-Za-z0-9_-]"; "_")) as $safe |
     {
-      name: ("mcp__" + $srv + "__" + $safe),
+      name: ("mcp-" + $srv + "-" + $safe),
       description: (((.description // .name) + " [MCP:" + $srv + "]") | .[0:900]),
       function: ("bai_mcp_call " + ($srv | @sh) + " " + (.name | @sh) + " \"$@\""),
       permission: $perm,
+      group: $grp,
       parameters: ((.inputSchema // {}) | .type //= "object" | .properties //= {} | .required //= [])
     }
   ' <<<"$res" >> "$out" 2>/dev/null
@@ -5109,7 +5955,7 @@ function bai_mcp_tools {
   done < <(jq -r --arg srv "$name" '
     (.tools // [])[] |
     (.name | gsub("[^A-Za-z0-9_-]"; "_")) as $safe |
-    ["mcp__" + $srv + "__" + $safe,
+    ["mcp-" + $srv + "-" + $safe,
      ((.inputSchema.required[0]) // ((.inputSchema.properties // {}) | keys[0]) // "")] | @tsv
   ' <<<"$res" 2>/dev/null)
   return 0
@@ -5141,10 +5987,10 @@ function bai_mcp_call {
       done
     else
       safe="$(printf '%s' "$tool" | sed 's/[^A-Za-z0-9_-]/_/g')"
-      fp_key="mcp__${server}__${safe}"
+      fp_key="mcp-${server}-${safe}"
       key="${BAI_MCP_FIRST_PARAM[$fp_key]:-}"
       if [ -z "$key" ];then
-        L10n-zh-Hans "mcp.need_arg 无法自动推断参数名，请传 JSON：{\"参数\":\"值\"}"
+        L10n-zh-Hans "mcp.need_arg 无法自动推断参数名，请传 JSON：{\"参数\":\"值\"}\n"
         return 1
       fi
       if [[ "$extra" =~ ^-?[0-9]+([.][0-9]+)?$ ]];then
@@ -5160,7 +6006,7 @@ function bai_mcp_call {
     "$(jq -cn --arg n "$tool" --argjson a "$args" '{name:$n, arguments:$a}')" 120)"
   rc=$?
   if (( rc != 0 ));then
-    L10n-zh-Hans "mcp.call_failed MCP 调用失败: %s (server: %s)" "$tool" "$server"
+    L10n-zh-Hans "mcp.call_failed MCP 调用失败: %s (server: %s)\n" "$tool" "$server"
     return 1
   fi
   jq -r '
@@ -5202,6 +6048,9 @@ function bai_mcp_setup {
     [ -n "$name" ] || continue
     local -a argv=()
     BAI_MCP_PERMISSION["$name"]="$(jq -r --arg n "$name" '.servers[]? | select(.name == $n) | .permission // "medium"' <<<"$cfg" 2>/dev/null)"
+    # 组默认 @mcp/<server>；server 配置里写 "group": "..." 可覆盖（例如把所有 MCP 工具并到一组）
+    BAI_MCP_GROUP["$name"]="$(jq -r --arg n "$name" '.servers[]? | select(.name == $n) | .group // empty' <<<"$cfg" 2>/dev/null)"
+    [ -n "${BAI_MCP_GROUP[$name]:-}" ] || BAI_MCP_GROUP["$name"]="@mcp/$name"
     if [ -n "$url" ];then
       BAI_MCP_TYPE["$name"]=http
       BAI_MCP_URL["$name"]="$url"
@@ -5213,7 +6062,7 @@ function bai_mcp_setup {
     fi
     if { [ "${BAI_MCP_TYPE[$name]}" = "http" ] || bai_mcp_start "$name" "$cmd" "${argv[@]}"; } \
        && bai_mcp_init "$name" \
-       && bai_mcp_tools "$name" "$tools_file" "${BAI_MCP_PERMISSION[$name]:-medium}";then
+       && bai_mcp_tools "$name" "$tools_file" "${BAI_MCP_PERMISSION[$name]:-medium}" "${BAI_MCP_GROUP[$name]:-@mcp/$name}";then
       started=$((started+1))
       BAI_MCP_SERVERS+=("$name")
     else
@@ -5248,7 +6097,7 @@ function bai_mcp_status {
   local rows='| 服务 | 进程/地址 | 工具数 |'$'\n''| --- | --- | --- |'$'\n' name n tgt
   for name in "${BAI_MCP_SERVERS[@]}";do
     n=0
-    [ -n "${BAI_MCP_DIR:-}" ] && [ -f "$BAI_MCP_DIR/tools.jsonl" ] && n="$(grep -c "\"mcp__${name}__" "$BAI_MCP_DIR/tools.jsonl" 2>/dev/null)"
+    [ -n "${BAI_MCP_DIR:-}" ] && [ -f "$BAI_MCP_DIR/tools.jsonl" ] && n="$(grep -c "\"mcp-${name}-" "$BAI_MCP_DIR/tools.jsonl" 2>/dev/null)"
     [[ "$n" =~ ^[0-9]+$ ]] || n=0
     if [ "${BAI_MCP_TYPE[$name]:-stdio}" = "http" ];then tgt="${BAI_MCP_URL[$name]:-http}";else tgt="${BAI_MCP_PID[$name]:-?}";fi
     rows+="| ${name} | $tgt | $n |"$'\n'
@@ -5451,6 +6300,7 @@ function bai_session_save {
   [ "${BAI_SESSION_AUTOSAVE:-true}" = "true" ] || return 0
   [ -n "${data:-}" ] || return 0
   [ -n "${BAI_SESSION_ID:-}" ] || BAI_SESSION_ID="$(bai_session_new_id)"
+
   local dir file tmp now created title
   dir="$(bai_session_dir)"
   mkdir -p "$dir" 2>/dev/null || return 1
@@ -7279,19 +8129,28 @@ function Get-Stream-Assistant-ToolsCall {
     explicitly="${gco_explicitly[$function_name]}"
     catch_stderr="${gco_getstderr[$function_name]}"
     if [[ "$explicitly" != "silence" ]];then
-      local term_width="$(Get-TWidth)"
-      if ((__tc_total>1));then
-        echo -e " ${c35}┏${c0} $(L10n-zh-Hans "set_temp_file_messages.tool_calling_multiple 工具调用中 (%s/%s)" "$((__tc_pos+1))" "$__tc_total")..."
-      else
-        echo -e " ${c35}┏${c0} $(L10n-zh-Hans "set_temp_file_messages.tool_calling 工具调用中")..."
-      fi
-      echo -en " ${c35}┃${c0} ${c34}❯${c0} "
-      local execute_title="call: $function_run_name$([[ "$function_args" =~ ^(\{\})+$ ]] || echo ", arg: $function_args")"
-      output_width=$(($(wc -L <<<"$execute_title")+26))
-      if (((term_width-28)<output_width));then
-        bai_wrap_cjk $((term_width-28)) <<< "$execute_title" | head -2 | sed '2s/.*/.../' | sed ':a;N;$!ba;s/\n//g'
-      else
-        echo "$execute_title"
+      # call 行显示粒度：full=工具名+参数（默认）/ short=只显示工具名 / hide=不显示
+      # （run_command 的参数就是命令原文，不想让它出现在终端里时用 short 或 hide）
+      local __call_display="${BAI_TOOL_CALL_DISPLAY:-full}"
+      if [ "$__call_display" != "hide" ];then
+        local term_width="$(Get-TWidth)"
+        if ((__tc_total>1));then
+          echo -e " ${c35}┏${c0} $(L10n-zh-Hans "set_temp_file_messages.tool_calling_multiple 工具调用中 (%s/%s)" "$((__tc_pos+1))" "$__tc_total")..."
+        else
+          echo -e " ${c35}┏${c0} $(L10n-zh-Hans "set_temp_file_messages.tool_calling 工具调用中")..."
+        fi
+        if [ "$__call_display" = "short" ];then
+          echo -e " ${c35}┃${c0} ${c34}❯${c0} $function_run_name"
+        else
+          echo -en " ${c35}┃${c0} ${c34}❯${c0} "
+          local execute_title="call: $function_run_name$([[ "$function_args" =~ ^(\{\})+$ ]] || echo ", arg: $function_args")"
+          output_width=$(($(wc -L <<<"$execute_title")+26))
+          if (((term_width-28)<output_width));then
+            bai_wrap_cjk $((term_width-28)) <<< "$execute_title" | head -2 | sed '2s/.*/.../' | sed ':a;N;$!ba;s/\n//g'
+          else
+            echo "$execute_title"
+          fi
+        fi
       fi
     fi
     if ! bai_permission_gate "$function_run_name" "$function_args_raw";then
@@ -7300,6 +8159,8 @@ function Get-Stream-Assistant-ToolsCall {
       bai_append_tool_message "$function_id" "$function_return" || { emsg "$__append_error"; return 1; }
       continue
     fi
+    __bai_tool_call_name="$function_run_name"
+    __bai_tool_call_show="$([[ "$explicitly" != "silence" ]] && echo true || echo false)"
     Get-Command-Output "$function_name $BAI_TOOL_EXPANDED_ARGS"
     function_return="$gco_return_content"
     RETURN=$gco_status
@@ -7468,12 +8329,13 @@ function Get-Builtin-Content {
 function bai_logo_mode {
   local m="${BAI_LOGO_MODE:-auto}"
   case "${m,,}" in
-    auto|follow|跟随)
-      bai_wait_gradient_mode "${BAI_WAIT_GRADIENT:-dual}" || echo dual
+    auto|follow)
+      bai_wait_gradient_mode "${BAI_WAIT_GRADIENT:-gradient}" 2>/dev/null || echo dual
       ;;
-    gray|grey|灰度) echo gray;;
-    dual|two|two-color|duo|双色) echo dual;;
-    none|off|plain|无) echo none;;
+    rainbow|colour) echo color;;
+    gray|grey) echo gray;;
+    dual|two|two-color|duo|multi|palette) echo dual;;
+    none|off|plain) echo none;;
     *) echo color;;
   esac
 }
@@ -7494,13 +8356,13 @@ function bai_logo_render {
     dual="${__bai_wait_dual:-}"
     [ "$dual" ] || dual="$(bai_wait_dual_colors)" || dual="255;128;255 128;255;255"
   fi
-  gawk -v mode="$mode" -v dual="$dual" '
+  gawk -v mode="$mode" -v dual="$dual" -v eq="${__bai_wait_palette_equal:-true}" '
     BEGIN {
       freq = 0.1; spread = 3.0; pi = atan2(0, -1);
-      split(dual, _dp, " ");
-      split(_dp[1], _da, ";"); split(_dp[2], _db, ";");
-      d1r = _da[1] + 0; d1g = _da[2] + 0; d1b = _da[3] + 0;
-      d2r = _db[1] + 0; d2g = _db[2] + 0; d2b = _db[3] + 0;
+      # 调色板：任意多个颜色，标记段内按位置在相邻两色间插值
+      ncol = split(dual, _dp, " ");
+      for (k = 1; k <= ncol; k++) { split(_dp[k], _dc, ";"); pr[k] = _dc[1] + 0; pg[k] = _dc[2] + 0; pb[k] = _dc[3] + 0 }
+      if (ncol < 1) { ncol = 1; pr[1] = 255; pg[1] = 0; pb[1] = 255 }
     }
       function rainbow(idx) {
         r = int(sin(freq * idx) * 127 + 128);
@@ -7512,13 +8374,37 @@ function bai_logo_render {
         v = int(88 + (sin(freq * idx) * 0.5 + 0.5) * 167);
         return sprintf("\033[38;2;%d;%d;%dm", v, v, v);
       }
-      # 双色渐变：标记段内从 A 平滑过渡到 B（单项渐变，静止时也像渐变）
-      function dual_shade(pos,   t, w, r, g, b) {
+      # 多色渐变：标记段内沿调色板平滑铺开（两色时就是原来的 A→B）
+      # 双色/多色渐变：标记段内沿调色板平滑铺开（静止时也是一条渐变）
+      function dual_shade(pos,   t, w) {
         if (mlen > 1) t = (pos - 1) / (mlen - 1); else t = 0.5;
         w = 0.5 - 0.5 * cos(2 * pi * t);
-        r = int(d1r + (d2r - d1r) * w);
-        g = int(d1g + (d2g - d1g) * w);
-        b = int(d1b + (d2b - d1b) * w);
+        return pal_color(w);
+      }
+      # 按 0..1 的位置在调色板上取色（两色=线性插值，多色=逐段过渡）
+      # 「尽量平均」用的映射：把 0..1 的位置 x 映射成调色板参数 p（1=最后一个颜色，0=第一个），
+      # 让每种颜色在主色统计上各占约 1/ncol。
+      # 依据：|d| 的 1/3、2/3 分位实测在 0.5σ、1.0σ，把这两个点分别钉在
+      # 颜色边界（p = (ncol-1.5)/(ncol-1)、0.5/(ncol-1)）上，端点再线性补到 0/1。
+      function even_p(x,   kk, ff, lo, hi) {
+        if (x <= 0) return 1;
+        if (x >= 1) return 0;
+        kk = int(x * ncol); if (kk > ncol - 1) kk = ncol - 1;
+        ff = x * ncol - kk;
+        lo = (kk == 0) ? 1 : (ncol - kk - 0.5) / (ncol - 1);
+        hi = (kk == ncol - 1) ? 0 : (ncol - kk - 1.5) / (ncol - 1);
+        return lo + (hi - lo) * ff;
+      }
+      function pal_color(w,   t, i, f, j, r, g, b) {
+        if (ncol <= 1) return sprintf("\033[38;2;%d;%d;%dm", pr[1], pg[1], pb[1]);
+        if (w < 0) w = 0; else if (w > 1) w = 1;
+        t = w * (ncol - 1);
+        i = int(t) + 1;
+        if (i >= ncol) { i = ncol; f = 0 } else { f = t - int(t) }
+        j = (i < ncol) ? i + 1 : i;
+        r = int(pr[i] + (pr[j] - pr[i]) * f);
+        g = int(pg[i] + (pg[j] - pg[i]) * f);
+        b = int(pb[i] + (pb[j] - pb[i]) * f);
         return sprintf("\033[38;2;%d;%d;%dm", r, g, b);
       }
       function paint(idx, pos) {
@@ -7630,7 +8516,7 @@ function bai_logo_cmd {
       Print-Logo
       echo
       ;;
-    color|gray|grey|dual|two|duo|双色|none|auto)
+    color|gray|grey|dual|two|duo|双色|multi|多色|palette|none|auto)
       BAI_LOGO_MODE="$arg"
       msg "$(L10n-zh-Hans "logo.mode_set logo 色彩模式已设置为: %s（生效: %s）" "$arg" "$(bai_logo_mode)")"
       Print-Logo
@@ -7744,6 +8630,13 @@ Set-Env BAI_PERMISSION_ASK_TIMEOUT 60
 Set-Env BAI_PERMISSION_AI true
 # 单次工具输出上限（字符，0=不限制；超出保留头尾并把全文落盘）
 Set-Env BAI_TOOL_OUTPUT_LIMIT 32000
+# 送给模型的工具结果是否剥离 ANSI 转义与控制字符（终端显示不受影响）
+Set-Env BAI_TOOL_STRIP_ANSI true
+# 工具调用行的显示粒度：full=名称+参数（默认）/ short=只显示名称 / hide=不显示
+Set-Env BAI_TOOL_CALL_DISPLAY full
+
+# 技能功能默认开启（可用 .set skills false / BAI_SKILLS=false 关闭）
+Set-Env BAI_SKILLS true
 # LaTeX 公式渲染（auto/image/unicode/off）
 Set-Env BAI_LATEX_MODE auto
 # 公式图片渲染 DPI
@@ -7946,6 +8839,7 @@ for arg in "$@";do
         '--tool-timeout'                 "$(L10n-zh-Hans "help.option.tool_timeout 工具执行超时秒数") (${c36}default: 300${c0})"
         '--permission-mode'              "$(L10n-zh-Hans "help.option.permission_mode 工具权限模式") (normal, full, auto)"
         '--tool-output-limit'            "$(L10n-zh-Hans "help.option.tool_output_limit 单次工具输出上限字符数") (${c36}default: 32000${c0})"
+        '--builtin-tools'                "$(L10n-zh-Hans "help.option.builtin_tools 直接启用内置工具（send_image / run_command），无需 -c 工具文件")"
         '--no-latex'                     "$(L10n-zh-Hans "help.option.no_latex 禁用 LaTeX 公式渲染")"
         '--show-models'                  "$(L10n-zh-Hans "help.option.models 列出服务商模型及上下文长度后退出")"
         '--mcp-config'                   "$(L10n-zh-Hans "help.option.mcp_config 指定 MCP server 配置文件 (${c33}type: ${c32}json${c0})")"
@@ -7977,7 +8871,7 @@ for arg in "$@";do
         '--debug, -o'                    "$(L10n-zh-Hans "help.option.debug 启用调试输出") (${c33}DEBUG${c0})"
         '--conemu-status, -p'            "$(L10n-zh-Hans "help.option.conemu_status 启用 ConEmu 进度指示特性")"
         '--wait-style, -w'               "$(L10n-zh-Hans "help.option.wait_style 指定等待时的指示样式")"
-        '--wait-gradient'                "$(L10n-zh-Hans "help.option.wait_gradient 等待指示器的渐变模式") (${c36}color, gray, dual, none${c0})"
+        '--wait-gradient'                "$(L10n-zh-Hans "help.option.wait_gradient 颜色方案: 内置或预设名") (${c36}rainbow, gray, none, gradient${c0}，或 flow/deepseek 等预设名)"
         '--logo-file'                    "$(L10n-zh-Hans "help.option.logo_file 从文件加载自定义 logo") (${c33}支持 ${c32}R,G,B${c0} 彩色令牌与 ${c32}{{...}}${c0} 渐变标记)"
         '--logo-mode'                    "$(L10n-zh-Hans "help.option.logo_mode 指定 logo 色彩模式") (${c36}auto, color, gray, none${c0})"
         '--no-extend, -ne'               "$(L10n-zh-Hans "help.option.no_extend 禁用指定的可选依赖命令") (<${c32}command${c33}1${c0}>,<${c32}command${c33}2${c0}>...)"
@@ -8023,9 +8917,12 @@ for arg in "$@";do
         'BAI_USERAGE'                    "$(L10n-zh-Hans "help.env_other.userage 用户年龄 (${c32}-ua${c0})")"
         'BAI_L10N_FILES'                 "$(L10n-zh-Hans "help.env_other.l10n_files 本地化语言文件 (file1,file2,file3,...)")"
         'BAI_WAIT_STYLE'                 "$(L10n-zh-Hans "help.env_other.wait_style 等待时的指示样式 (${c32}-w${c0})")"
-        'BAI_WAIT_GRADIENT'              "$(L10n-zh-Hans "help.env_other.wait_gradient 等待指示器的渐变模式 (${c32}--wait-gradient${c0})")"
+        'BAI_WAIT_GRADIENT'              "$(L10n-zh-Hans "help.env_other.wait_gradient 颜色方案: rainbow/gray/none/gradient 或预设名 (${c32}--wait-gradient${c0})")"
+        'BAI_GRADIENT_STYLE'             "$(L10n-zh-Hans "help.env_other.gradient_style 渐变动效: band/flow/static（旧名 BAI_WAIT_DUAL_STYLE 兼容）")"
         'BAI_WAIT_GRAY_STYLE'            "$(L10n-zh-Hans "help.env_other.wait_gray_style 灰度风格 (band, sine, white, breath, contrast, ramp)")"
-        'BAI_WAIT_DUAL_COLORS'           "$(L10n-zh-Hans "help.env_other.wait_dual_colors 双色渐变端点颜色 (r,g,b:r,g,b，默认 255,128,255:128,255,255)")"
+        'BAI_WAIT_DUAL_COLORS'           "$(L10n-zh-Hans "help.env_other.wait_dual_colors 渐变调色板 (r,g,b:r,g,b[:...] 或 #rrggbb，可用 @预设名 与 [2x]/[24fps])")"
+        'BAI_WAIT_SPEED'                 "$(L10n-zh-Hans "help.env_other.wait_speed 渐变速率 1.5x / 24fps（x ≤ 5，fps ≤ 120）")"
+        'BAI_GRADIENT_CONF'              "$(L10n-zh-Hans "help.env_other.gradient_conf 渐变预设配置文件 (default: %s)" "${XDG_CONFIG_HOME:-$HOME/.config}/${arg0:-bai}/gradient.conf")"
         'BAI_WAIT_DUAL_STYLE'            "$(L10n-zh-Hans "help.env_other.wait_dual_style 双色渐变风格 (band=亮带横扫，默认 / flow=渐变流动 / static=静止渐变)")"
         'BAI_WAIT_FRAME'                 "$(L10n-zh-Hans "help.env_other.wait_frame 是否显示等待动画的帧前缀 (true/false)")"
         'BAI_LOGO_FILE'                  "$(L10n-zh-Hans "help.env_other.logo_file 自定义 logo 文件 (${c32}--logo-file${c0})")"
@@ -8045,6 +8942,14 @@ for arg in "$@";do
         'BAI_COMPRESS_TOOL_LIMIT'        "$(L10n-zh-Hans "help.env_other.compress_tool_limit 旧工具结果截断长度 (字符)")"
         'BAI_TOOL_TIMEOUT'               "$(L10n-zh-Hans "help.env_other.tool_timeout 工具执行超时秒数（${c32}--tool-timeout${c0}）")"
         'BAI_TOOL_OUTPUT_LIMIT'          "$(L10n-zh-Hans "help.env_other.tool_output_limit 单次工具输出上限字符数（${c32}--tool-output-limit${c0}）")"
+        'BAI_BUILTIN_TOOLS'              "$(L10n-zh-Hans "help.env_other.builtin_tools 直接启用内置工具（${c32}--builtin-tools${c0}）")"
+        'BAI_TOOL_STRIP_ANSI'            "$(L10n-zh-Hans "help.env_other.tool_strip_ansi 工具结果送给模型前剥离 ANSI 与控制字符 (default: true)")"
+        'BAI_TOOL_CALL_DISPLAY'          "$(L10n-zh-Hans "help.env_other.tool_call_display 工具调用行显示粒度 (full, short, hide)")"
+        'BAI_CLI_AUTOFIX'                "$(L10n-zh-Hans "help.env_other.cli_autofix 命令行参数拼写纠错，默认 true（false 只保留归一化与前缀）")"
+        'BAI_SKILLS'                     "$(L10n-zh-Hans "help.env_other.skills 技能功能开关，默认 true")"
+        'BAI_SKILLS_DIRS'                "$(L10n-zh-Hans "help.env_other.skills_dirs 技能目录（冒号分隔；默认 ~/.config/<arg0>/skills:~/.config/bai/skills:~/.agents/skills）")"
+        'BAI_SKILLS_HINT'                "$(L10n-zh-Hans "help.env_other.skills_hint 输入命中技能时提示，默认 true")"
+        'BAI_SKILLS_TOOL'                "$(L10n-zh-Hans "help.env_other.skills_tool 注册 use_skill 工具，默认 true")"
         'BAI_LATEX_RENDER'               "$(L10n-zh-Hans "help.env_other.latex_render 是否渲染 LaTeX 公式（为 ${c34}false${c0} 时: ${c32}--no-latex${c0}）")"
         'BAI_LATEX_MODE'                 "$(L10n-zh-Hans "help.env_other.latex_mode 公式渲染方式 (auto, image, unicode, off)")"
         'BAI_LATEX_DPI'                  "$(L10n-zh-Hans "help.env_other.latex_dpi 公式图片 DPI (default: 300)")"
@@ -8289,15 +9194,16 @@ $(printf "      ${c33}%-32b${c0}%-4b\n" "${HELP_STYLE_OPTION[@]}")
       VERSION=(
         "Dependency"                     "Version"
         'GNU bash'                       "$(tr ' ' '.' <<<${BASH_VERSINFO[@]:0:3})"
-        'GNU coreutils'                  "$((LANG=C stty  --version | head -1 | cut -d ' ' -f4)                  2>/dev/null || echo "[Unknown]")"
-        'ncurses'                        "$((LANG=C tput  -V        | head -1 | cut -d ' ' -f2)                  2>/dev/null || echo "[Unknown]")"
-        'GNU Awk'                        "$((LANG=C gawk  --version | head -1 | cut -d ',' -f1 | cut -d ' ' -f3) 2>/dev/null || echo "[Unknown]")"
-        'GNU sed'                        "$((LANG=C sed   --version | head -1 | cut -d ' ' -f4)                  2>/dev/null || echo "[Unknown]")"
-        'GNU grep'                       "$((LANG=C grep  --version | head -1 | cut -d ' ' -f4 | cut -d '-' -f1) 2>/dev/null || echo "[Unknown]")"
-        'procps-ng'                      "$((LANG=C ps    --version | head -1 | cut -d ' ' -f4)                  2>/dev/null || echo "[Unknown]")"
-        'curl'                           "$((LANG=C curl  --version | head -1 | cut -d ' ' -f2)                  2>/dev/null || echo "[Unknown]")"
-        'file'                           "$((LANG=C file  --version | head -1 | cut -d '-' -f2)                  2>/dev/null || echo "[Unknown]")"
-        'jq'                             "$((LANG=C jq    --version | head -1 | cut -d '-' -f2)                  2>/dev/null || echo "[Unknown]")"
+        'Util Linux'                     "$((LANG=C script --version | head -1 | cut -d ' ' -f4)                  2>/dev/null || echo "[Unknown]")"
+        'GNU coreutils'                  "$((LANG=C stty   --version | head -1 | cut -d ' ' -f4)                  2>/dev/null || echo "[Unknown]")"
+        'ncurses'                        "$((LANG=C tput   -V        | head -1 | cut -d ' ' -f2)                  2>/dev/null || echo "[Unknown]")"
+        'GNU Awk'                        "$((LANG=C gawk   --version | head -1 | cut -d ',' -f1 | cut -d ' ' -f3) 2>/dev/null || echo "[Unknown]")"
+        'GNU sed'                        "$((LANG=C sed    --version | head -1 | cut -d ' ' -f4)                  2>/dev/null || echo "[Unknown]")"
+        'GNU grep'                       "$((LANG=C grep   --version | head -1 | cut -d ' ' -f4 | cut -d '-' -f1) 2>/dev/null || echo "[Unknown]")"
+        'procps-ng'                      "$((LANG=C ps     --version | head -1 | cut -d ' ' -f4)                  2>/dev/null || echo "[Unknown]")"
+        'curl'                           "$((LANG=C curl   --version | head -1 | cut -d ' ' -f2)                  2>/dev/null || echo "[Unknown]")"
+        'file'                           "$((LANG=C file   --version | head -1 | cut -d '-' -f2)                  2>/dev/null || echo "[Unknown]")"
+        'jq'                             "$((LANG=C jq     --version | head -1 | cut -d '-' -f2)                  2>/dev/null || echo "[Unknown]")"
       )
       EXTEND_VERSION=(
         "Expansion"                      "Version"
@@ -8370,6 +9276,104 @@ for arg in "$@";do
       ;;
   esac
 done
+
+# 长选项清单（与 --usage 的 HELP_OPTION 表保持同步；test/run_cli_fuzzy.sh 会校验）
+function bai_cli_option_names {
+  printf '%s
+' \
+    usage help version edit-rcfile session-help no-chat-welcome add-l10n-file create-config \
+    export-l10n-file export-functions argtest complete stream safe-stream auto-compact \
+    compact-model compact-keep compact-threshold tool-timeout permission-mode tool-output-limit \
+    builtin-tools no-latex show-models mcp-config no-mcp llamacpp-launch save-session continue \
+    resume latex-mode include-usage thinking reasoning-effort reasoning-effort-replace search \
+    partial baseurl api-style apikey model username usergender userage title value \
+    no-limit-turns no-limit-tools disable-image-preview inspect debug conemu-status wait-style \
+    wait-gradient logo-file logo-mode no-extend no-tools norc no-stream-syntax sysfile histfile \
+    config callfile
+}
+
+# 参数容错：把 --长选项规整成规范写法
+#   --Foo_Bar / --foo.bar / 大小写差异 → --foo-bar（重复分隔符自动归一）
+#   唯一前缀缩写 → 补全（--mod → --model）
+#   轻微拼写错误 → 采用最接近的选项并提示（--modle → --model）
+#   无法判定时原样返回，交给后续未知参数提示
+# 用法: bai_cli_fix_arg <参数>
+function bai_cli_fix_arg {
+  local arg="$1" body name val sep="" norm cand d best="" bestd=99 bestc=0
+  local -a hit=()
+  [[ "$arg" == --?* ]] || { printf '%s\n' "$arg"; return 0; }
+  body="${arg#--}"
+  if [[ "$body" == *=* ]];then
+    sep="="; name="${body%%=*}"; val="${body#*=}"
+  elif [[ "$body" =~ ^([^:=]+):(.*)$ ]];then
+    sep=":"; name="${BASH_REMATCH[1]}"; val="${BASH_REMATCH[2]}"
+  else
+    name="$body"; val=""
+  fi
+  norm="${name,,}"
+  norm="${norm//_/-}"
+  norm="${norm//./-}"
+  # 1) 规整后精确命中
+  for cand in "${__bai_cli_opts[@]}";do
+    if [ "$cand" = "$norm" ];then
+      printf -- '--%s%s%s\n' "$cand" "$sep" "$val"
+      return 0
+    fi
+  done
+  # 2) 唯一前缀
+  for cand in "${__bai_cli_opts[@]}";do
+    [[ "$cand" == "$norm"* ]] && hit+=("$cand")
+  done
+  if (( ${#hit[@]} == 1 ));then
+    printf '%s\n' "$(L10n-zh-Hans "option.autofix_prefix 参数 %s 已按唯一前缀补全为 --%s" "$arg" "${hit[0]}")" >&2
+    printf -- '--%s%s%s\n' "${hit[0]}" "$sep" "$val"
+    return 0
+  fi
+  # 3) 轻微拼写错误（编辑距离 ≤2、首字母相同、候选唯一）
+  case "$(printf '%s' "${BAI_CLI_AUTOFIX:-true}" | tr 'A-Z' 'a-z')" in
+    false|no|off|0)
+      # BAI_CLI_AUTOFIX=false：关闭拼写猜测，只保留归一化与唯一前缀
+      printf '%s\n' "$arg"
+      return 0
+      ;;
+  esac
+  for cand in "${__bai_cli_opts[@]}";do
+    [[ "${cand:0:1}" == "${norm:0:1}" ]] || continue
+    d="$(Get-Levenshtein "$norm" "$cand")"
+    if (( d < bestd ));then
+      bestd="$d"; best="$cand"; bestc=1
+    elif (( d == bestd ));then
+      bestc=$((bestc + 1))
+    fi
+  done
+  if (( bestd <= 2 && bestc == 1 ));then
+    printf '%s\n' "$(L10n-zh-Hans "option.autofix_typo 未知的选项 %s，已按最接近的 --%s 处理" "$arg" "$best")" >&2
+    printf -- '--%s%s%s\n' "$best" "$sep" "$val"
+    return 0
+  fi
+  printf '%s\n' "$arg"
+}
+
+# 参数容错预处理：只处理 -- 长选项，其余原样保留
+if (( $# ));then
+  __bai_need_fix=false
+  for __bai_a in "$@";do
+    case "$__bai_a" in --?*) __bai_need_fix=true; break;; esac
+  done
+  if $__bai_need_fix;then
+    mapfile -t __bai_cli_opts < <(bai_cli_option_names)
+    __bai_argv=()
+    for __bai_a in "$@";do
+      case "$__bai_a" in
+        --?*) __bai_argv+=("$(bai_cli_fix_arg "$__bai_a")");;
+        *)    __bai_argv+=("$__bai_a");;
+      esac
+    done
+    set -- "${__bai_argv[@]}"
+    unset __bai_argv
+  fi
+  unset __bai_a __bai_need_fix
+fi
 
 # 最后解析参数 优先级低
 for arg in "$@";do
@@ -8996,6 +10000,12 @@ for arg in "$@";do
       [[ "${!VAR_ARG}" =~ ^[a-zA-Z0-9_]+($|,([a-zA-Z0-9_]+,)*[a-zA-Z0-9_]+)?$ ]] ||
       exmsg "$(L10n-zh-Hans "option.no-tools.invalid_list 非法的函数禁用名单")"
       ;;
+    # 直接启用内置工具（无需工具文件）
+    --builtin-tools)
+      Limit-Repeation-Arguments mark_options_builtin_tools "$1"
+      BAI_BUILTIN_TOOLS=true
+      shift
+      ;;
     --wait-style*|-w*)
       Limit-Repeation-Arguments mark_options_wait_style "$1"
       VAR_ARG="BAI_WAIT_STYLE"
@@ -9064,7 +10074,7 @@ for arg in "$@";do
         exmsg "$__bai_option_name: $ARGS_ERR"
       fi
       bai_wait_gradient_apply "${BAI_WAIT_GRADIENT}" ||
-      exmsg "$__bai_option_name: $(L10n-zh-Hans "option.wait_gradient.unknown_mode 未知的渐变模式: %s（可选 color/gray/dual/none）" "${BAI_WAIT_GRADIENT}")"
+      exmsg "$__bai_option_name: $(L10n-zh-Hans "option.wait_gradient.unknown_mode 未知的渐变模式或预设: %s（模式 color/gray/dual/none，或渐变预设名）" "${BAI_WAIT_GRADIENT}")"
       ;;
     # 自定义 logo 文件
     --logo-file*)
@@ -9088,33 +10098,7 @@ for arg in "$@";do
     -*)
       # 检查参数
       if [[ "$1" == --* ]];then
-        _all_options=(
-          help
-          session-help
-          argtest
-          stream
-          thinking
-          reasoning-effort{,-replace}
-          search
-          partial
-          debug
-          no-limit-turns
-          no-limit-tools
-          baseurl
-          apikey
-          model
-          title
-          inspect
-          sysfile
-          histfile
-          config
-          callfile
-          no-extend
-          wait-style
-          wait-gradient
-          logo-file
-          conemu-status
-        )
+        mapfile -t _all_options < <(bai_cli_option_names)
         _arg1=${1:2}
         _for_num=0
         _for_options=()
@@ -9206,11 +10190,45 @@ if [[ "$BAI_SYSTEM_FILE" ]];then
   OPENAI_SYSTEM_PROMPT="$(cat "$BAI_SYSTEM_FILE")"
 fi
 
+# 技能：先扫描（内置工具注册与系统提示都要用）
+bai_skill_scan
+
+# 直接启用内置工具：没有 -c 工具文件时，用一份仅含注释的占位文件开启 Function Calling，
+# 随后 bai_register_builtin_tools 会把 send_image / run_command 追加进它的副本
+__bai_skill_autoseed=false
+if bai_skills_enabled && (( ${#__bai_skill_names[@]} )) && [ "${BAI_SKILLS_TOOL:-true}" = "true" ];then
+  __bai_skill_autoseed=true
+fi
+__bai_builtin_seed=""
+if [[ "${BAI_BUILTIN_TOOLS:-false}" == "true" || "$__bai_skill_autoseed" == "true" ]] && [ -z "${BAI_CALLING_FILE:-}" ];then
+  __bai_builtin_seed="${TMPDIR:-/tmp}/bai-builtin-tools-$$/builtin-seed.jsonl"
+  if mkdir -p "${__bai_builtin_seed%/*}" 2>/dev/null &&
+     printf '%s\n' '// bai builtin tools' > "$__bai_builtin_seed" 2>/dev/null;then
+    BAI_CALLING_FILE="$__bai_builtin_seed"
+  else
+    __bai_builtin_seed=""
+  fi
+fi
+
 # MCP：启动 stdio server 并合并工具（需在工具文件校验之前）
 bai_mcp_setup
 
 # 内置工具（send_image / run_command）：让助手能看图和执行命令
 bai_register_builtin_tools
+# --builtin-tools 只是"借"一份工具文件：若最终没有任何可用工具（开关关闭或 -nt 全禁用），
+# 应当安静地退回无工具模式，而不是像显式 -c 那样报"禁用了所有的函数工具"
+if [ -n "$__bai_builtin_seed" ] && [ -n "${BAI_CALLING_FILE:-}" ] && [ -f "$BAI_CALLING_FILE" ];then
+  __bai_avail_tools=0
+  while IFS= read -r __bai_tname;do
+    [ -n "$__bai_tname" ] || continue
+    [[ " ${BAI_DISABLE_TOOLS//,/ } " == *" $__bai_tname "* ]] && continue
+    __bai_avail_tools=$((__bai_avail_tools+1))
+  done < <(sed -E '/^\/\/.+$/d' "$BAI_CALLING_FILE" 2>/dev/null | jq -r '.name // empty' 2>/dev/null)
+  if (( __bai_avail_tools == 0 ));then
+    debug "$(DEBUG_MESSAGE=true L10n-zh-Hans "debug.builtin_tools_all_disabled --builtin-tools 未产生可用工具，已退回无工具模式")"
+    BAI_CALLING_FILE=""
+  fi
+fi
 
 # 接口风格前置校验：未实现的风格直接退出，避免发出错误请求
 bai_api_require_supported || exit 1
@@ -9649,6 +10667,16 @@ if [ -n "${BAI_SESSION_RESUME:-}" ];then
 fi
 [ -n "${BAI_SESSION_ID:-}" ] || BAI_SESSION_ID="$(bai_session_new_id)"
 
+# 技能目录：只注入名字与描述，正文由 use_skill / .skill 按需加载。
+# 放在会话恢复之后——恢复会重建 messages（只保留 messages[0]），提前注入会被丢掉。
+if bai_skills_enabled && (( ${#__bai_skill_names[@]} ));then
+  __bai_skill_cat="$(bai_skill_catalog)"
+  if [ -n "$__bai_skill_cat" ];then
+    data="$(jq --arg c "$__bai_skill_cat" '.messages = (.messages[0:1] + [{role: "system", content: $c}] + .messages[1:])' <<< "$data")"
+  fi
+  unset __bai_skill_cat
+fi
+
 # 补充：对于过小规模的模型禁用 function calling 功能，并发起警告
 if $BAI_LIMIT_TOOLS;then
   debug "$(DEBUG_MESSAGE=true L10n-zh-Hans "debug.limiting_tools_detected 检测到限制工具调用功能，正在检查模型规模...")"
@@ -9672,6 +10700,11 @@ if $USE_TOOLS;then
   function_head="bai::function-calling"
   __bai_function_tools=()
   declare -gA bai_tool_argalias
+  # 工具可以在定义里声明 ANSI 处理方式（缺省 strip）：strip / annotate / raw；"color": true 等价 annotate
+  declare -gA bai_tool_ansi_mode
+  while IFS=$'\t' read -r _ansi_tool _ansi_mode; do
+    [[ -n "$_ansi_tool" && -n "$_ansi_mode" ]] && bai_tool_ansi_mode["$_ansi_tool"]="$_ansi_mode"
+  done < <(jq -r '.[] | .name + "	" + (if .ansi != null then (.ansi|tostring) elif .color == true then "annotate" else "strip" end)' <<< "$toolsdata")
   while IFS=$'\t' read -r _alias_name _alias_json; do
     [[ -n "$_alias_name" && -n "$_alias_json" ]] &&
       bai_tool_argalias["$_alias_name"]="$_alias_json"
@@ -9800,7 +10833,7 @@ if ((${#OPENAI_USER_PROMPT}==0));then
   INTERACT_MODE=true    CSAA=false
   PRINT=true   ERRON=false   DEBUG=${DEBUG:-false}
   RCSAA=false  LEXEC=false   CALL=auto
-  SET=(PRINT ERRON DEBUG RCSAA LEXEC OPENAI_API_MODEL BAI_CALLTOOLS OPENAI_ENABLE_SEARCH OPENAI_ENABLE_THINKING OPENAI_REASONING_EFFORT BAI_INTERACT_COMPLE BAI_STREAM_SAFE BAI_CONTEXT_COMPRESS BAI_COMPRESS_KEEP_TURNS BAI_COMPRESS_THRESHOLD BAI_COMPRESS_MODEL BAI_TOOL_TIMEOUT BAI_TOOL_OUTPUT_LIMIT BAI_PERMISSION_MODE BAI_API_STYLE BAI_LATEX_RENDER BAI_LATEX_MODE BAI_CONTEXT_FROM_API BAI_MODELS_CACHE_TTL BAI_SESSION_AUTOSAVE BAI_SESSION_KEEP BAI_DOUBLE_CTRLC_WINDOW BAI_WAIT_GRADIENT BAI_WAIT_GRAY_STYLE BAI_WAIT_DUAL_COLORS BAI_WAIT_FRAME BAI_LOGO_FILE BAI_LOGO_MODE)
+  SET=(PRINT ERRON DEBUG RCSAA LEXEC OPENAI_API_MODEL BAI_CALLTOOLS OPENAI_ENABLE_SEARCH OPENAI_ENABLE_THINKING OPENAI_REASONING_EFFORT BAI_INTERACT_COMPLE BAI_STREAM_SAFE BAI_CONTEXT_COMPRESS BAI_COMPRESS_KEEP_TURNS BAI_COMPRESS_THRESHOLD BAI_COMPRESS_MODEL BAI_TOOL_TIMEOUT BAI_TOOL_OUTPUT_LIMIT BAI_BUILTIN_TOOLS BAI_TOOL_STRIP_ANSI BAI_TOOL_CALL_DISPLAY BAI_CLI_AUTOFIX BAI_SKILLS BAI_PERMISSION_MODE BAI_API_STYLE BAI_LATEX_RENDER BAI_LATEX_MODE BAI_CONTEXT_FROM_API BAI_MODELS_CACHE_TTL BAI_SESSION_AUTOSAVE BAI_SESSION_KEEP BAI_DOUBLE_CTRLC_WINDOW BAI_WAIT_GRADIENT BAI_WAIT_GRAY_STYLE BAI_WAIT_DUAL_COLORS BAI_GRADIENT_STYLE BAI_WAIT_SPEED BAI_WAIT_FRAME BAI_LOGO_FILE BAI_LOGO_MODE)
   SET_ALIAS=(
     print-effect:bool         erron-effect:bool
     debug-output:bool         eval-skipask:bool
@@ -9810,14 +10843,16 @@ if ((${#OPENAI_USER_PROMPT}==0));then
     interact-complete:bool    safe-stream:bool
     compress-auto:bool        compress-keep:number
     compress-threshold:number compress-model:string
-    tool-timeout:number       tool-output-limit:number
+    tool-timeout:number       tool-output-limit:number builtin-tools:bool tool-strip-ansi:bool
+    tool-call-display:string   cli-autofix:bool   skills:bool
     permission-mode:string    api-style:string
     latex-render:bool         latex-mode:string
     context-from-api:bool     models-ttl:number
     session-autosave:bool     session-keep:number
     double-ctrlc-window:number
     wait-gradient:string      wait-gray-style:string
-    wait-dual-colors:string   wait-frame:bool
+    wait-dual-colors:string   gradient-style:string
+    wait-speed:string         wait-frame:bool
     logo-file:string          logo-mode:string
   )
   SET_DESCRIPTION=(
@@ -9835,25 +10870,32 @@ if ((${#OPENAI_USER_PROMPT}==0));then
     "$(L10n-zh-Hans "msg.set_description.safe_stream 流式处理回退旧版逐字段解析（兼容性优先，较慢）")"
     "$(L10n-zh-Hans "msg.set_description.compress_auto 接近上下文上限时自动压缩历史")"
     "$(L10n-zh-Hans "msg.set_description.compress_keep 压缩时保留最近 N 轮原文")"
-    "$(L10n-zh-Hans "msg.set_description.compress_threshold 自动压缩阈值（上下文占用百分比，默认 50）")"
-    "$(L10n-zh-Hans "msg.set_description.compress_model 指定摘要模型（空=当前模型）")"
-    "$(L10n-zh-Hans "msg.set_description.tool_timeout 工具执行超时秒数（0=不限制）")"
-    "$(L10n-zh-Hans "msg.set_description.tool_output_limit 单次工具输出上限字符数（0=不限制）")"
-    "$(L10n-zh-Hans "msg.set_description.permission_mode 工具权限模式：normal 按级别 / full 全部放行 / auto 自审查仅高危确认")"
-    "$(L10n-zh-Hans "msg.set_description.api_style 接口风格：chat=chat/completions（默认），responses=Responses API（预留）")"
-    "$(L10n-zh-Hans "msg.set_description.latex_render 是否启用 LaTeX 公式渲染（关闭则原样输出）")"
-    "$(L10n-zh-Hans "msg.set_description.latex_mode 公式渲染方式（auto/image/unicode/off）")"
-    "$(L10n-zh-Hans "msg.set_description.context_from_api 是否从 /models 探测上下文长度")"
-    "$(L10n-zh-Hans "msg.set_description.models_ttl 模型列表缓存秒数（默认 86400）")"
-    "$(L10n-zh-Hans "msg.set_description.session_autosave 是否记录会话（默认关闭，等价于 --save-session）")"
-    "$(L10n-zh-Hans "msg.set_description.session_keep 最多保留的会话文件数（默认 50）")"
-    "$(L10n-zh-Hans "msg.set_description.double_ctrlc_window 连按两次 Ctrl+C 的时间窗秒数（默认 2）")"
-    "$(L10n-zh-Hans "msg.set_description.wait_gradient 等待指示器渐变模式：dual=双色渐变（默认）/ color=彩色彩虹 / gray=灰度 / none=不上色")"
-    "$(L10n-zh-Hans "msg.set_description.wait_gray_style 灰度效果：band=暗底白光横扫（默认）/ sine / white / breath / contrast / ramp")"
-    "$(L10n-zh-Hans "msg.set_description.wait_dual_colors 双色渐变端点颜色，格式 r,g,b:r,g,b（默认 255,128,255:128,255,255）")"
+    "$(L10n-zh-Hans "msg.set_description.compress_threshold 自动压缩阈值 (%%, default: 50)")"
+    "$(L10n-zh-Hans "msg.set_description.compress_model 指定摘要模型，缺省为当前使用的模型")"
+    "$(L10n-zh-Hans "msg.set_description.tool_timeout 工具执行超时秒数")"
+    "$(L10n-zh-Hans "msg.set_description.tool_output_limit 单次工具输出上限字符数")"
+    "$(L10n-zh-Hans "msg.set_description.builtin_tools 显式启用内建工具，默认启用")"
+    "$(L10n-zh-Hans "msg.set_description.tool_strip_ansi 模型获取工具输出前是否前剥离 ANSI 转义与不可见控制字符")"
+    "$(L10n-zh-Hans "msg.set_description.tool_call_display 工具调用行显示粒度: full (default), short, hide")"
+    "$(L10n-zh-Hans "msg.set_description.cli_autofix 命令行参数拼写纠错，默认开启 (true, false)")"
+    "$(L10n-zh-Hans "msg.set_description.skills 技能功能开关，默认开启 (true, false)；技能目录 ~/.config/bai/skills 与 ~/.agents/skills")"
+    "$(L10n-zh-Hans "msg.set_description.permission_mode 工具权限模式 (normal, full, auto)")"
+    "$(L10n-zh-Hans "msg.set_description.api_style 接口风格: chat=chat/completions (default)，responses=Responses API")"
+    "$(L10n-zh-Hans "msg.set_description.latex_render 是否启用 LaTeX 公式渲染")"
+    "$(L10n-zh-Hans "msg.set_description.latex_mode 公式渲染方式 (auto, image, unicode, off)")"
+    "$(L10n-zh-Hans "msg.set_description.context_from_api 是否从 API/models 探测上下文长度")"
+    "$(L10n-zh-Hans "msg.set_description.models_ttl 模型列表缓存秒数 (default: 86400)")"
+    "$(L10n-zh-Hans "msg.set_description.session_autosave 是否记录会话，默认关闭")"
+    "$(L10n-zh-Hans "msg.set_description.session_keep 最多保留的会话文件数 (default: 50)")"
+    "$(L10n-zh-Hans "msg.set_description.double_ctrlc_window 连按两次 Ctrl+C 的时间窗秒数 (default: 2)")"
+    "$(L10n-zh-Hans "msg.set_description.wait_gradient 颜色方案: gradient (默认调色板) / rainbow / gray / none，或预设名")"
+    "$(L10n-zh-Hans "msg.set_description.wait_gray_style 灰度效果: band (default), sine, white, breath, contrast, ramp")"
+    "$(L10n-zh-Hans "msg.set_description.wait_dual_colors 渐变调色板, eg: #ff0000:00ff00:0000ff[1x], 0,0,0:255,255,255[24fps]")"
+    "$(L10n-zh-Hans "msg.set_description.gradient_style 渐变动效: band (扫光) / flow (流动) / static (静止)")"
+    "$(L10n-zh-Hans "msg.set_description.wait_speed 渐变速率：1.5x / 24fps（x ≤ 5，fps ≤ 120，默认 1x=20fps)")"
     "$(L10n-zh-Hans "msg.set_description.wait_frame 是否显示等待动画的帧前缀（默认 true；false 只显示文字与计时）")"
     "$(L10n-zh-Hans "msg.set_description.logo_file 自定义 logo 文件路径（空=内置，支持 R,G,B 彩色令牌与 {{...}} 渐变标记）")"
-    "$(L10n-zh-Hans "msg.set_description.logo_mode logo 色彩模式：auto=跟随等待渐变 / color / gray / none")"
+    "$(L10n-zh-Hans "msg.set_description.logo_mode logo 色彩模式 (auto, color, gray, none)")"
   )
 else
   INTERACT_MODE=false PRINT=false
@@ -9902,6 +10944,37 @@ if $local_complete;then
     reasoning-effort)
       COMPREPLY=($(compgen -W "${reasoning_effort_options[*]}" -- "$cur"))
     ;;
+    wait-gradient|wait-preset)
+      local _gp="" _gf
+      for _gf in "$HOME/.config/bai/gradient.conf" "$HOME/.config/bai.bash/gradient.conf";do
+        [[ -r "$_gf" ]] && while IFS= read -r _l;do
+          [[ "$_l" =~ ^[[:space:]]*# ]] && continue
+          [[ "$_l" == *=* ]] && _gp+="${_l%%=*} "
+        done < "$_gf"
+      done
+      COMPREPLY=($(compgen -W "gradient rainbow gray none ${_gp}" -- "$cur"))
+    ;;
+    gradient-style)
+      COMPREPLY=($(compgen -W "band flow static" -- "$cur"))
+    ;;
+    wait-style)
+      COMPREPLY=($(compgen -W "bar arc dot line bell wave roll dice block arrow square phase pushpull invisible dotmatrix rectangle" -- "$cur"))
+    ;;
+    logo-mode)
+      COMPREPLY=($(compgen -W "auto color gray dual none rainbow" -- "$cur"))
+    ;;
+    permission-mode)
+      COMPREPLY=($(compgen -W "normal full auto" -- "$cur"))
+    ;;
+    api-style)
+      COMPREPLY=($(compgen -W "chat responses" -- "$cur"))
+    ;;
+    latex-mode)
+      COMPREPLY=($(compgen -W "auto image unicode off" -- "$cur"))
+    ;;
+    logo-file|gradient-conf)
+      COMPREPLY=($(compgen -f -- "$cur"))
+    ;;
     *)
       COMPREPLY=($(compgen -W "true false" -- "$cur"))
     ;;
@@ -9938,7 +11011,7 @@ EOM
   instruct.append help <<'EOM'
   case "$prev" in
     "$name")
-      COMPREPLY=($(compgen -W "help exit clear code pass files file run eval set record cls list" -- "$cur"))
+      COMPREPLY=($(compgen -W "help exit clear code pass files file run eval set record cls list compact models sessions mcp perms api term logo skill" -- "$cur"))
     ;;
   esac
 EOM
@@ -9969,14 +11042,67 @@ EOM
   esac
 EOM
 
+  # logo：预览/关闭/色彩模式/文件
+  instruct.append logo <<'EOM'
+  case "$prev" in
+    "$name")
+      COMPREPLY=($(compgen -W "preview off color gray dual none auto rainbow" -- "$cur"))
+      COMPREPLY+=($(compgen -f -- "$cur"))
+    ;;
+    *)
+      COMPREPLY=($(compgen -f -- "$cur"))
+    ;;
+  esac
+EOM
+
+  # 工具权限：子命令 / 工具名 / 级别
+  instruct.append perms <<'EOM'
+  case "$prev" in
+    "$name")
+      COMPREPLY=($(compgen -W "list set reset mode grant revoke" -- "$cur"))
+    ;;
+    set|reset|grant|revoke)
+      COMPREPLY=($(compgen -W "${__bai_function_tools[*]}" -- "$cur"))
+    ;;
+    mode)
+      COMPREPLY=($(compgen -W "normal full auto" -- "$cur"))
+    ;;
+    *)
+      COMPREPLY=($(compgen -W "never low medium always" -- "$cur"))
+    ;;
+  esac
+EOM
+
+  # 技能
+  instruct.append skill <<'EOM'
+  case "$prev" in
+    "$name")
+      COMPREPLY=($(compgen -W "list reload show" -- "$cur"))
+      COMPREPLY+=($(compgen -W "${__bai_skill_names[*]}" -- "$cur"))
+    ;;
+    show)
+      COMPREPLY=($(compgen -W "${__bai_skill_names[*]}" -- "$cur"))
+    ;;
+  esac
+EOM
+
+  # 上下文压缩
+  instruct.append compact <<'EOM'
+  case "$prev" in
+    "$name")
+      COMPREPLY=($(compgen -W "show undo tools" -- "$cur"))
+    ;;
+  esac
+EOM
+
   # 仅路径补全
   for i in file;do
     complete -o nospace -f .$i
     eval ".${i}(){ :;}"
   done
 
-  # 仅占位
-  for i in {list,pass,exit,bye,clear,cls,run,eval,set,\?};do
+  # 仅占位（无需参数补全的指令，占位后 bash 才能补全指令名本身）
+  for i in {list,pass,exit,bye,clear,cls,run,eval,set,\?,models,term,mcp,api,sessions};do
     eval ".${i}(){ :;}"
   done
 
@@ -10112,6 +11238,11 @@ while true;do
   if [ -z "$OPENAI_USER_PROMPT" ];then
     debug "$(DEBUG_MESSAGE=true L10n-zh-Hans "debug.user_input_empty 用户输入为空，跳过")"
     continue
+  fi
+
+  # 技能提示：普通提问命中技能描述时给一行提示（不自动加载，正文由模型决定是否用 use_skill 拉）
+  if [[ "$OPENAI_USER_PROMPT" != .* ]];then
+    bai_skill_hint "$OPENAI_USER_PROMPT"
   fi
 
   ########################################################################
@@ -10274,7 +11405,9 @@ if [[ "$OPENAI_USER_PROMPT" =~ ^\.(.+)?$ && ! "$OPENAI_USER_PROMPT" =~ ^\.run' '
           set)      bai_permission_set "${subargs[1]:-}" "${subargs[2]:-}" ;;
           reset)    bai_permission_reset "${subargs[1]:-}" ;;
           mode)     bai_permission_mode "${subargs[1]:-}" ;;
-          *)        erron "$(L10n-zh-Hans "permission.unknown_arg 未知的权限参数: %s（list|set|reset|mode）" "${subargs[0]}")" ;;
+          grant)    bai_permission_grant "${subargs[1]:-}" ;;
+          revoke)   bai_permission_revoke "${subargs[1]:-}" ;;
+          *)        erron "$(L10n-zh-Hans "permission.unknown_arg 未知的权限参数: %s（list|set|reset|mode|grant|revoke）" "${subargs[0]}")" ;;
         esac
         continue
         ;;
@@ -10302,6 +11435,11 @@ if [[ "$OPENAI_USER_PROMPT" =~ ^\.(.+)?$ && ! "$OPENAI_USER_PROMPT" =~ ^\.run' '
           ""|now|full)   bai_compact full ;;
           *) erron "$(L10n-zh-Hans "compact.unknown_arg 未知的压缩参数: %s" "${subargs[0]}")" ;;
         esac
+        continue
+        ;;
+      skill)
+      # 技能：list / reload / show <名字> / <名字>
+        bai_skill_command "${subargs[@]}"
         continue
         ;;
       help|\?)   
@@ -10590,6 +11728,8 @@ if [[ "$OPENAI_USER_PROMPT" =~ ^\.(.+)?$ && ! "$OPENAI_USER_PROMPT" =~ ^\.run' '
           bai_append_tool_message "$function_id" "$function_return" || { emsg "$(L10n-zh-Hans "set_temp_file_messages.message_append_failed 会话消息写入失败")"; unset API_RETURN; continue; }
           continue
         fi
+        __bai_tool_call_name="$function_run_name"
+        __bai_tool_call_show="$([[ "$explicitly" != "silence" ]] && echo true || echo false)"
         Get-Command-Output "$function_name $BAI_TOOL_EXPANDED_ARGS"
         function_return="$gco_return_content"
         RETURN=$gco_status
@@ -10618,15 +11758,16 @@ exit $?
 #     local prev=${COMP_WORDS[COMP_CWORD-1]}
 #     local name=%Name%
 #     local i option priority secondary used_option
-#     local long_options=("--help" "--session-help" "--add-l10n-file" "--argtest" "--complete" "--stream" "--thinking" "--baseurl" "--apikey" "--model" "--username" "--usergender" "--userage" "--title" "--value" "--inspect" "--conemu-status" "--no-extend" "--sysfile" "--histfile" "--config" "--callfile" "--wait-style" "--no-limit-turns" "--search" "--partial" "--debug" "--no-tools" "--no-limit-tools" "--disable-image-preview");
-#     local short_options=("-h" "-a" "-n" "-b" "-k" "-m" "-un" "-ug" "-ua" "-t" "-v" "-x" "-p" "-d" "-s" "-i" "-f" "-c" "-w" "-l" "-g" "-j" "-o" "-q" "-z" "-y")
+#     local long_options=(--usage --help --version --edit-rcfile --session-help --no-chat-welcome --add-l10n-file --create-config --export-l10n-file --export-functions --argtest --complete --stream --safe-stream --auto-compact --compact-model --compact-keep --compact-threshold --tool-timeout --permission-mode --tool-output-limit --builtin-tools --no-latex --show-models --mcp-config --no-mcp --llamacpp-launch --save-session --continue --resume --latex-mode --include-usage --thinking --reasoning-effort --reasoning-effort-replace --search --partial --baseurl --api-style --apikey --model --username --usergender --userage --title --value --no-limit-turns --no-limit-tools --disable-image-preview --inspect --debug --conemu-status --wait-style --wait-gradient --logo-file --logo-mode --no-extend --no-tools --norc --no-stream-syntax --sysfile --histfile --config --callfile)
+#     local short_options=("-H" "-h" "-V" "-rc" "" "" "" "" "" "" "-a" "" "-n" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "-e" "" "" "-g" "-j" "-b" "" "-k" "-m" "-un" "-ug" "-ua" "-t" "-v" "-l" "-z" "-y" "-x" "-o" "-p" "-w" "" "" "" "-ne" "-nt" "-nr" "-ns" "-s" "-i" "-f" "-c")
 #     local orphan_options=("--session-help" "--complete")
-#     local all_options="${long_options[*]} ${short_options[*]} ${orphan_options[*]}"
+#     local all_options="${long_options[*]} ${short_options[*]}"
 #     declare -A equivalent_options
 #     for ((i=0;i<${#long_options[@]};i++));do
-#         [[ "${long_options[$i]}" && "${short_options[$i]}" ]] || continue
-#         equivalent_options["${long_options[$i]}"]="${short_options[$i]}"
-#         equivalent_options["${short_options[$i]}"]="${long_options[$i]}"
+#         local lo="${long_options[$i]}" sh="${short_options[$i]}"
+#         [[ -n "$lo" && -n "$sh" ]] || continue
+#         equivalent_options["$lo"]="$sh"
+#         equivalent_options["$sh"]="$lo"
 #     done
 #     local priority_options=("--help" "-h")
 #     local secondary_options=("--argtest" "-a")
@@ -10634,11 +11775,12 @@ exit $?
 #     local used_set=()
 #     for ((i=1;i<COMP_CWORD;i++));do
 #         local option="${COMP_WORDS[i]}"
-#         if [[ " $all_options " == *" $option "* ]];then
-#             if [[ ! " ${used_set[*]} " =~ " ${option} " ]];then
-#                 used_options+=("$option")
-#                 used_set+=("$option")
-#                 local eq_option="${equivalent_options["$option"]}"
+#         local key="${option%%=*}"
+#         if [[ " $all_options " == *" $key "* ]];then
+#             if [[ ! " ${used_set[*]} " =~ " ${key} " ]];then
+#                 used_options+=("$key")
+#                 used_set+=("$key")
+#                 local eq_option="${equivalent_options[$key]}"
 #                 if [[ -n "$eq_option" && ! " ${used_set[*]} " =~ " ${eq_option} " ]];then
 #                     used_options+=("$eq_option")
 #                     used_set+=("$eq_option")
@@ -10649,103 +11791,74 @@ exit $?
 #     local available_options=()
 #     local has_priority=false
 #     for option in "${used_options[@]}";do
-#         for priority in "${priority_options[@]}"
-#         do
-#             if [[ "$option" == "$priority" ]];then
-#                 has_priority=true
-#                 break 2
-#             fi
+#         for priority in "${priority_options[@]}";do
+#             [[ "$option" == "$priority" ]] && { has_priority=true; break 2; }
 #         done
 #     done
 #     if $has_priority;then
 #         available_options=()
-#     else
-#         local has_secondary=false
-#         for option in "${used_options[@]}";do
-#             for secondary in "${secondary_options[@]}";do
-#                 if [[ "$option" == "$secondary" ]];then
-#                     has_secondary=true
-#                     break 2
-#                 fi
-#             done
+#     elif [[ " ${used_options[*]} " =~ " --argtest " || " ${used_options[*]} " =~ " -a " ]];then
+#         for priority in "${priority_options[@]}";do
+#             [[ " ${used_options[*]} " == *" $priority "* ]] || available_options+=("$priority")
 #         done
-#         if $has_secondary;then
-#             for priority in "${priority_options[@]}";do
-#                 local used=false
-#                 for used_option in "${used_options[@]}";do
-#                     if [[ "$priority" == "$used_option" ]];then
-#                         used=true
-#                         break
-#                     fi
-#                 done
-#                 if ! $used;then
-#                     available_options+=("$priority")
-#                 fi
-#             done
-#         else
-#             for option in $all_options
-#             do
-#                 local used=false
-#                 for used_option in "${used_options[@]}";do
-#                     if [[ "$option" == "$used_option" ]];then
-#                         used=true
-#                         break
-#                     fi
-#                 done
-#                 if ! $used;then
-#                     available_options+=("$option")
-#                 fi
-#             done
-#         fi
+#     else
+#         for option in $all_options;do
+#             [[ " ${used_options[*]} " == *" $option "* ]] || available_options+=("$option")
+#         done
 #     fi
-#     case "$prev" in 
-#         --username | -un | --userage | -ua)
-#             COMPREPLY=()
+#     case "$prev" in
+#         --wait-gradient)
+#             local _gp="" _gf
+#             for _gf in "$HOME/.config/bai/gradient.conf" "$HOME/.config/bai.bash/gradient.conf";do
+#                 [[ -r "$_gf" ]] && while IFS= read -r _l;do
+#                     [[ "$_l" =~ ^[[:space:]]*# ]] && continue
+#                     [[ "$_l" == *=* ]] && _gp+="${_l%%=*} "
+#                 done < "$_gf"
+#             done
+#             COMPREPLY=($(compgen -W "gradient rainbow gray none flow color ${_gp}" -- "$cur"))
 #             return
 #         ;;
-#         --usergender | -ug)
-#             COMPREPLY=()
+#         --wait-style | -w)
+#             COMPREPLY=($(compgen -W "bar arc dot line bell wave roll dice block arrow square phase pushpull invisible dotmatrix rectangle" -- "$cur"))
 #             return
 #         ;;
-#         --value | -v)
-#             COMPREPLY=()
+#         --logo-mode)
+#             COMPREPLY=($(compgen -W "auto color gray dual none rainbow" -- "$cur"))
+#             return
+#         ;;
+#         --permission-mode)
+#             COMPREPLY=($(compgen -W "normal full auto" -- "$cur"))
+#             return
+#         ;;
+#         --api-style)
+#             COMPREPLY=($(compgen -W "chat responses" -- "$cur"))
+#             return
+#         ;;
+#         --latex-mode)
+#             COMPREPLY=($(compgen -W "auto image unicode off" -- "$cur"))
+#             return
+#         ;;
+#         --reasoning-effort | --reasoning-effort-replace)
+#             COMPREPLY=($(compgen -W "default low medium high xhigh none" -- "$cur"))
 #             return
 #         ;;
 #         --baseurl | -b)
 #             COMPREPLY=($(compgen -W "http://api.openai.com/v1" -- "$cur"))
 #             return
 #         ;;
-#         --add-l10n-file)
-#             COMPREPLY=($(compgen -f -- "$cur"))
-#             return
-#         ;;
-#         --apikey | -k)
-#             COMPREPLY=()
-#             return
-#         ;;
-#         --model | -m)
-#             COMPREPLY=()
-#             return
-#         ;;
-#         --title | -t)
-#             COMPREPLY=()
-#             return
-#         ;;
-#         --sysfile | -s | --histfile | -i | --config | -f | --callfile | -c)
-#             COMPREPLY=($(compgen -f -- "$cur"))
-#             return
-#         ;;
 #         --no-extend | -d)
-#             local extend_commands=("fzf" "bat" "gum" "fastfetch" "catimg")
-#             COMPREPLY=($(compgen -W "${extend_commands[*]}" -- "$cur"))
+#             COMPREPLY=($(compgen -W "fzf bat gum fastfetch catimg chafa yazi" -- "$cur"))
 #             return
 #         ;;
-#         --wait-style | -w)
-#             local wait_styles=(bar arc dot line bell wave roll dice block arrow square phase pushpull invisible dotmatrix rectangle)
-#             COMPREPLY=($(compgen -W "${wait_styles[*]}" -- "$cur"))
+#         --sysfile | -s | --histfile | -i | --config | -f | --callfile | -c | --mcp-config | --logo-file | --logo-file* | --llamacpp-launch | --create-config | --export-l10n-file | --add-l10n-file | --save-session | --resume)
+#             COMPREPLY=($(compgen -f -- "$cur"))
 #             return
 #         ;;
-#     esac;
+#         --username | -un | --userage | -ua | --usergender | -ug | --value | -v | --apikey | -k | --model | -m | --title | -t)
+#             COMPREPLY=()
+#             return
+#         ;;
+#     esac
 #     COMPREPLY=($(compgen -W "${available_options[*]}" -- "$cur"))
 # }
 # complete -F __bash_complete_bai %Name%
