@@ -11653,24 +11653,18 @@ while true;do
 
     # 用户输入
     Refresh-User-Prompt
-    if $__has_extend_gum;then
-      OPENAI_USER_PROMPT="$(gum write --placeholder "${ L10n-zh-Hans "msg.gum_placeholder 用户输入..."; }")"
-      _return=$?
-      ((_return==130)) && { for i in {1..6};do printf "\r\e[K\e[A"; done; trap=true bye;}
-      [ -z "$OPENAI_USER_PROMPT" ] || echo -e "${c36}$user_prompt${c0} $OPENAI_USER_PROMPT"
-    else
-      read $read_e_option -rp "$__BAI_CHAT_PS1 " OPENAI_USER_PROMPT
-      _return=$?
-      __bai_multline_prompt="\[${c35}\]>>\[${c0}\]"
-      Get-Var-Extend __bai_multline_prompt a:p
-      # 判断最后两个个字符是否是空格+反斜杠
-      while [[ "$OPENAI_USER_PROMPT" =~ [[:space:]]\\$ ]];do
-        OPENAI_USER_PROMPT="${OPENAI_USER_PROMPT%?}" # 去掉最后一个反斜杠
-        OPENAI_USER_PROMPT="${OPENAI_USER_PROMPT%?}" # 去掉最后一个空格
-        read -rp "$__bai_multline_prompt " _additional_input
-        OPENAI_USER_PROMPT+="$_additional_input"
-      done
-    fi
+    read $read_e_option -rp "$__BAI_CHAT_PS1 " OPENAI_USER_PROMPT
+    _return=$?
+    __bai_multline_prompt="\[${c35}\]>>\[${c0}\]"
+    Get-Var-Extend __bai_multline_prompt a:p
+    # 判断最后两个个字符是否是空格+反斜杠
+    while [[ "$OPENAI_USER_PROMPT" =~ [[:space:]]\\$ ]];do
+      OPENAI_USER_PROMPT="${OPENAI_USER_PROMPT%?}" # 去掉最后一个反斜杠
+      OPENAI_USER_PROMPT="${OPENAI_USER_PROMPT%?}" # 去掉最后一个空格
+      read -rp "$__bai_multline_prompt " _additional_input
+      OPENAI_USER_PROMPT+="$_additional_input"
+    done
+    
     BAI_MENTIONS_RESOLVED=false
     ((_return==1)) && exit
   fi
