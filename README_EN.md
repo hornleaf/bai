@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.md)
 
-A **single-file, zero-build** AI assistant for the terminal: chat with any OpenAI-compatible endpoint from Bash, with streaming output, reasoning traces, function tools, MCP, session save/resume, LaTeX rendering, plus a customizable logo and waiting animation.
+A **single-file, zero-build** terminal AI assistant for Bash (requires Bash 5.3+): chat with any OpenAI-compatible endpoint from Bash, with streaming and non-streaming output, reasoning traces, function tools with parallel execution, MCP, session save/resume, LaTeX rendering, plus a customizable logo and waiting animation.
 Inspired by [openai-terminal-assistant](https://github.com/worthable/openai-terminal-assistant).
 
 ![bai session preview](preview1.png)
@@ -11,16 +11,18 @@ More previews: [preview2.png](preview2.png) · [preview3.png](preview3.png)
 
 ## Features
 
-- **Streaming chat**: incremental SSE parsing; reasoning and answer are colored separately, tool calls appear while they are generated;
-- **Function calling**: JSON Lines tool files, built-in `run_command` and `send_image`, plus MCP (stdio / HTTP);
-- **Interactive permission prompt**: arrow-key menu (allow once / allow for session / deny), with `y` / `a` / `n` shortcuts; non-interactive terminals are denied automatically;
-- **Sessions**: `--save-session` / `--continue` / `--resume`, autosave, automatic context compaction, transcript import/export;
-- **Input helpers**: `@"path"` file & image references, `@prefix` prefix continuation, piped input, `.file` attachments;
-- **Math rendering**: LaTeX → PNG (`latex` + `dvipng` + `chafa`/`catimg`), with an automatic Unicode fallback;
-- **Appearance**: custom logo (file + `R,G,B` color tokens + `{{...}}` gradient markers), waiting-animation styles, gradient modes (color / gray / dual);
-- **API flavors**: both `chat/completions` and `Responses` (`--api-style`);
-- **Local models**: `--llamacpp-launch` starts llama.cpp and connects to it;
-- **Localization**: built-in Simplified Chinese (`zh_CN`), other languages are loaded from files.
+- **Streaming / non-streaming chat**: incremental SSE parsing, separately colored reasoning and answer; both request modes support multi-round tool calls, and non-streaming refreshes usage/status after every response with progressive tool and session updates;
+- **Parallel tool calls**: serial by default; enable explicitly with `--tool-parallel N` (or `/set tool-parallel`). Streaming and non-streaming share the executor and write results back as soon as tools finish; MCP and stateful built-in tools automatically stay serial;
+- **Function calling**: JSON Lines tool files; built-in `builtin-run_command`, `builtin-send_image`, `builtin-use_skill` and more; `--builtin-tools` enables built-ins directly, and MCP supports stdio / HTTP;
+- **Interactive permission prompt**: arrow-key menu (allow once / allow for session / deny) with y / a / n shortcuts; non-interactive terminals are denied automatically; tool names and JSON arguments are validated before confirmation and execution;
+- **Secure unified config**: all default config lives under `${XDG_CONFIG_HOME:-$HOME/.config}/$arg0`; rc/env files use strict assignment validation and prevent cycles/duplicate loads;
+- **Sessions**: --save-session / --continue / --resume, autosave, automatic context compaction, transcript import/export;
+- **Input helpers and completion**: `@"path"` file/image references, `@prefix` continuation, piped input; `/set`, `/run` and other `/` commands (legacy `.` prefix still accepted); custom `/xxx` functions can be completed and invoked; by default environment commands are completed only after `!`, `! `, `.run` or `/run`;
+- **Math rendering**: LaTeX → PNG (latex + dvipng + chafa/catimg), falling back to Unicode when unavailable or non-interactive;
+- **Appearance**: custom logo (file + R,G,B color tokens + {{...}} gradient markers), waiting-animation styles, gradient modes (color / gray / dual);
+- **API flavors**: both chat/completions and Responses (--api-style);
+- **Local models**: --llamacpp-launch starts llama.cpp and connects to it;
+- **Localization**: built-in Simplified Chinese (zh_CN), plus imported language files.
 
 ## Requirements
 
@@ -28,7 +30,7 @@ Required:
 
 | Command | Purpose |
 | --- | --- |
-| `bash` | runs bai; **5.3+** recommended (older versions work but lack `read` completion and some new features) |
+| `bash` | runs bai; **requires 5.3+** (uses `${ command; }` and `read -E`; older versions exit with an explicit error) |
 | `curl` | HTTP requests |
 | `jq` | JSON parsing and request building |
 | `sed` / `cat` / `grep` / `file` | basic text and file-type handling |
@@ -37,7 +39,7 @@ Optional (disable any with `--no-extend`):
 
 | Command | Purpose |
 | --- | --- |
-| `bat` | syntax highlighting (`.code` and static output) |
+| `bat` | syntax highlighting (`/code` and static output) |
 | `fzf` | history search (Ctrl-R) and file picker |
 | `gum` | enhanced interaction in some prompts |
 | `yazi` | enhanced file picker |
@@ -91,6 +93,28 @@ When no question is given on the command line, bai enters interactive chat mode 
 
 Need a configuration template? `bai --create-config` writes one; `bai --edit-rcfile` edits the startup rc file.
 
+## Configuration directory
+
+All default configuration lives under:
+
+```bash
+${XDG_CONFIG_HOME:-$HOME/.config}/$arg0
+```
+
+$arg0 is the entry script name (for example bai or bai.bash), so each entry has its own config directory.
+
+| Config | Default path |
+| --- | --- |
+| Startup rc | `$BAI_CONFIG_DIR/chatrc` |
+| Environment file | `$BAI_CONFIG_DIR/env` |
+| MCP config | `$BAI_CONFIG_DIR/mcp.json` |
+| Gradient presets | `$BAI_CONFIG_DIR/gradient.conf` |
+| Skills | `$BAI_CONFIG_DIR/skills` (also keeps the shared `~/.agents/skills`) |
+
+- rc and env files are loaded automatically when present; they accept `KEY=VALUE`, `export`, quotes and simple `$VAR` / `"${VAR}"` expansion, and reject separators/pipes/redirection/command substitution as well as cycles or duplicate loads.
+- rc/env files must be 80–2048 bytes; `--config/-f` selects another environment file, `--norc` skips rc.
+- `--create-config` writes a template; `--edit-rcfile` edits the current entry's chatrc.
+
 ## Command-line options
 
 Run `bai --usage` for the full reference; the most used options:
@@ -112,6 +136,9 @@ Run `bai --usage` for the full reference; the most used options:
 | `--auto-compact` and friends | automatic context compaction (`--compact-model`, `--compact-keep`, `--compact-threshold`) |
 | `--permission-mode` | tool permission mode: `normal` / `full` / `auto` |
 | `--tool-timeout` / `--tool-output-limit` | tool timeout in seconds / max output characters |
+| `--tool-parallel` | max tool concurrency (0/1 = serial by default; N>1 explicitly enables parallelism) |
+| `--builtin-tools` | enable built-in tools without a tool file |
+| `--no-chat-welcome` | do not show the welcome banner in interactive chat |
 | `--mcp-config` / `--no-mcp` | MCP config path / disable MCP |
 | `--wait-style` / `--wait-gradient` | waiting animation style / gradient mode |
 | `--logo-file` / `--logo-mode` | custom logo file / logo color mode |
@@ -122,33 +149,48 @@ Run `bai --usage` for the full reference; the most used options:
 
 ## In-session commands
 
-Type them in chat mode; `.help <command>` shows details:
+Commands start with `/` (the legacy `.` prefix is still accepted); `/help <command>` shows details. The `!` prefix runs a shell command and `:` invokes a tool:
 
 | Command | Description |
 | --- | --- |
-| `.help` | help and key bindings |
-| `.exit [code]` | leave the session |
-| `.clear` | clear the conversation and reset the turn counter |
-| `.cls` | clear the screen |
-| `.list` | list the current conversation |
-| `.code [preview] [index]` | copy a code block from the latest answer |
-| `.file <path>` | attach (or replace) a file/image in this conversation |
-| `.files list / push / del` | manage files on the provider side |
-| `.run <command>` | run a shell command locally |
-| `.eval <prompt>` | let the model produce a command and run it |
-| `.call <tool> <args>` | invoke an imported function tool manually |
-| `.set <option>? <value>?` | show/change session settings |
-| `.record <file> <import / export>` | import/export the transcript |
-| `.compact [show / undo / tools]` | compact the context (summarize old turns, keep recent ones) |
-| `.models` | list provider models with context length |
-| `.sessions` | list saved sessions |
-| `.mcp` | show loaded MCP servers and tool counts |
-| `.perms` | show tool permission levels and session grants |
-| `.api` | show API adapter self-check information |
-| `.term` | show where the terminal size comes from (debug wrapping) |
-| `.logo [preview / off / color / gray / dual / none / <file>]` | customize the logo |
+| `/help [command]` | help and key bindings |
+| `/exit [code]` | leave the session |
+| `/clear` | clear the conversation and reset the turn counter |
+| `/cls` | clear the screen |
+| `/list` | list the current conversation |
+| `/code [preview] [index]` | copy a code block from the latest answer |
+| `/pass` | no-op, same as pressing Enter |
+| `/file <path>` | attach (or replace) a file/image in this conversation |
+| `/files list / push / del` | manage files on the provider side |
+| `/run <command>` | run a shell command locally |
+| `/eval <prompt>` | let the model produce a command and run it |
+| `/call <tool> <args>` | invoke an imported function tool manually |
+| `/set <option>? <value>?` | show/change session settings |
+| `/record <file> <import / export>` | import/export the transcript |
+| `/compact [show / undo / tools]` | compact the context (summarize old turns, keep recent ones) |
+| `/models` | list provider models with context length |
+| `/sessions` | list saved sessions |
+| `/mcp` | show loaded MCP servers and tool counts |
+| `/perms [list / set / reset / mode / grant / revoke]` | show/adjust tool permissions and session grants |
+| `/api` | show API adapter self-check information |
+| `/term` | show where the terminal size comes from |
+| `/logo [preview / off / mode / file]` | customize the logo |
+| `/skill [list / reload / show]? <name>?` | list, rescan, preview or load skills |
 
-## Function tools
+## Completion and custom slash functions
+
+- Default `BAI_COMPLETION_SCOPE=bang-only`: the first word of a normal prompt completes in-session `/` commands only, not environment commands; environment commands are completed only after `!`, `! `, `.run` or `/run`.
+- `/set completion-scope all` (or `BAI_COMPLETION_SCOPE=all`) restores Bash's default command completion; `bang-only` remains the default.
+- Custom slash functions are discovered automatically, completed, and callable:
+
+```bash
+# Put this in the file referenced by $BASH_ENV (or a wrapper script)
+function /hello { echo "hello $*"; }
+```
+
+  Then `/hello world` runs it, and `/hel<Tab>` completes to `/hello`.
+
+## Function tools## Function tools
 
 ### Tool file (`--callfile`, JSON Lines)
 
@@ -163,26 +205,43 @@ Optional fields: `explicitly` (show the invocation: `true` / `silence`), `permis
 
 ### Built-in tools
 
-Registered automatically when function calling is enabled (a `-c` tool file or MCP):
+Available when function calling is enabled (a `-c` tool file, MCP, or `--builtin-tools`):
 
 | Tool | Permission | Description |
 | --- | --- | --- |
-| `run_command` | `medium` (asked once) | runs one non-interactive command in a subshell, returns stdout + stderr and the exit code |
-| `send_image` | `low` | sends an image back to the model (tool results are text-only, so the image is queued as a separate user message) |
+| `builtin-run_command` | `medium` (asked once) | runs a non-interactive command in a subshell; supports plain/ANSI output, pty mode, and cols/rows options |
+| `builtin-send_image` | `low` | sends an image back to the model (tool results are text-only, so the image is queued as a separate user message) |
+| `builtin-use_skill` | `low` | loads a skill's full instructions by name |
+| `builtin-get_terminal_title` / `builtin-set_terminal_title` and similar | `low` | helper tools for terminal titles and assistant/thinking prompt prefixes |
 
-Disable per run with `--no-tools run_command`; global switches: `BAI_RUN_COMMAND_TOOL` / `BAI_SELF_IMAGE`.
+Switches: `--builtin-tools` enables built-ins directly; `--no-tools builtin-run_command` disables one tool for the run; `BAI_RUN_COMMAND_TOOL` / `BAI_SELF_IMAGE` are global switches.
+
+### Parallel tool calls
+
+Both streaming and non-streaming requests share the same executor:
+
+```bash
+bai --tool-parallel 4 ...      # run up to 4 tools concurrently
+```
+
+- `0/1` is the default (serial); parallelism is enabled only with an explicit `N > 1`; also configurable via `BAI_TOOL_PARALLEL` or `/set tool-parallel 4`.
+- Permission prompts complete in tool-call order before execution starts. In parallel mode each tool's output is buffered and shown as one block when it finishes; results are written back immediately in completion order with the correct `tool_call_id`.
+- MCP tools and stateful built-in tools make the whole batch fall back to serial execution to avoid shared-pipe/state races; a failure in one tool does not stop the others.
+- Interrupt markers terminate the running tool process trees and append skipped results for unexecuted tools.
+
+### Permission model
 
 ### Permission model
 
 - **Levels** (the `permission` field of a tool): `never` allow silently, `low` risk check, `medium` (default) ask once, `always` ask every time;
 - **Modes** (`--permission-mode`): `normal` follows the levels; `full` allows everything; `auto` asks the model once whether the call is risky;
 - **Prompt**: an inline arrow-key menu (allow once / allow for session / deny) with the cursor starting on "deny"; `↑↓` to move, `Enter` to confirm, `Esc` to cancel, or the `y` / `a` / `n` shortcuts. `BAI_PERMISSION_ASK_TIMEOUT` (60s by default) denies on timeout, and non-interactive terminals are denied with a `[permission]` tool message;
-- Runtime control: `.perms set <tool> <level>`, `.perms reset <tool>`, `.perms mode <mode>`;
+- Runtime control: `/perms set <tool> <level>`, `/perms reset <tool>`, `/perms mode <mode>`;
 - `auto` verdicts are cached per tool+arguments fingerprint (`BAI_PERMISSION_CACHE_TTL`; disable with `BAI_PERMISSION_CACHE=false`).
 
 ### MCP
 
-Default config path: `${XDG_CONFIG_HOME:-~/.config}/bai/mcp.json`:
+Default config path: `${XDG_CONFIG_HOME:-~/.config}/<arg0>/mcp.json`:
 
 ```json
 {"servers": [
@@ -191,20 +250,27 @@ Default config path: `${XDG_CONFIG_HOME:-~/.config}/bai/mcp.json`:
 ]}
 ```
 
-A server with `command` uses stdio, one with `url` uses HTTP; tools are exposed as `mcp__<server>__<tool>`. Use `--mcp-config` for another path, `--no-mcp` to disable, `.mcp` to inspect.
+A server with `command` uses stdio, one with `url` uses HTTP; tools are exposed as `mcp__<server>__<tool>`. Use `--mcp-config` for another path, `--no-mcp` to disable, `/mcp` to inspect.
+
+## Security hardening
+
+- Tool names must be in the registered tool whitelist; tool arguments must be valid JSON objects or arrays. Unknown tools or invalid arguments are rejected with a tool error and never reach permission confirmation or command execution.
+- Permission confirmation shows the complete command arguments for `builtin-run_command`; for other tools with very long arguments it explicitly warns that the grant covers the hidden content too.
+- rc/env configuration accepts only safe assignment statements and guards against duplicate loads and cycles by canonical path.
+- Skills are read by default from `$BAI_CONFIG_DIR/skills` and `~/.agents/skills`.
 
 ## Sessions and context
 
 - Save: `--save-session` or `BAI_SESSION_AUTOSAVE=true` (default directory `${XDG_STATE_HOME:-~/.local/state}/bai/sessions`);
-- Resume: `--continue` picks the latest session (same working directory first), `--resume <id|last>` picks a specific one, `.sessions` lists them;
-- Compaction: `--auto-compact` summarizes old turns once the context exceeds the threshold while keeping the last N turns verbatim; `.compact` does it manually (show/undo/tools);
-- Transcripts: `.record <file> export/import`.
+- Resume: `--continue` picks the latest session (same working directory first), `--resume <id|last>` picks a specific one, `/sessions` lists them;
+- Compaction: `--auto-compact` summarizes old turns once the context exceeds the threshold while keeping the last N turns verbatim; `/compact` does it manually (show/undo/tools);
+- Transcripts: `/record <file> export/import`.
 
 ## Appearance
 
 ### Waiting animation
 
-`-w / --wait-style` selects the animation (`bar` by default, also `dotmatrix`, `bell`, `block`, `roll`, `invisible`, ...). `BAI_WAIT_FRAME=false` or `.set wait-frame false` hides the spinning frame prefix and keeps only the text and timer.
+`-w / --wait-style` selects the animation (`bar` by default, also `dotmatrix`, `bell`, `block`, `roll`, `invisible`, ...). `BAI_WAIT_FRAME=false` or `/set wait-frame false` hides the spinning frame prefix and keeps only the text and timer.
 
 ### Gradients
 
@@ -222,7 +288,7 @@ Dual-mode endpoints and style:
 ```bash
 BAI_WAIT_DUAL_COLORS="0,0,255:255,0,0"   # r,g,b:r,g,b; default 255,128,255:128,255,255
 BAI_WAIT_DUAL_STYLE=band                 # band (default, sweeping highlight) / flow / static
-.set wait-dual-colors 0,0,255:255,0,0    # same thing at runtime
+/set wait-dual-colors 0,0,255:255,0,0    # same thing at runtime
 ```
 
 ### Logo
@@ -230,14 +296,14 @@ BAI_WAIT_DUAL_STYLE=band                 # band (default, sweeping highlight) / 
 ```bash
 bai --logo-file ./logo.txt          # use a file as the logo
 bai --logo-mode dual                # auto (follows the wait gradient) / color / gray / dual / none
-.logo preview                       # preview inside a session
+/logo preview                       # preview inside a session
 ```
 
 Logo files support `R,G,B<char>` color tokens and `{{...}}` gradient markers; other text is printed as-is.
 
 ### Terminal width
 
-The width is probed from `/dev/tty`, then stdin, then `tput`, then `LINES/COLUMNS`. When a terminal reports the wrong size (common in web/mobile terminals), force it with `BAI_TERM_WIDTH=<columns>`; `.term` prints every source and the final value.
+The width is probed from `/dev/tty`, then stdin, then `tput`, then `LINES/COLUMNS`. When a terminal reports the wrong size (common in web/mobile terminals), force it with `BAI_TERM_WIDTH=<columns>`; `/term` prints every source and the final value.
 
 ## LaTeX math
 
@@ -252,7 +318,7 @@ The width is probed from `/dev/tty`, then stdin, then `tput`, then `LINES/COLUMN
 
 ## API flavors
 
-`--api-style chat|responses`: the default `chat` uses `/v1/chat/completions`; `responses` uses `/v1/responses` (as implemented by DeepSeek and others) with reasoning, tool calls and image inputs adapted. `.api` prints the current flavor and self-check details.
+`--api-style chat|responses`: the default `chat` uses `/v1/chat/completions`; `responses` uses `/v1/responses` (as implemented by DeepSeek and others) with reasoning, tool calls and image inputs adapted. `/api` prints the current flavor and self-check details.
 
 ## Local models (llama.cpp)
 
@@ -287,7 +353,7 @@ Format: the first line is `Language: xx_XX`, every later line is `key value` (sp
 | Symptom | Fix |
 | --- | --- |
 | Permission requests are denied automatically | Non-interactive terminals (pipes/CI) cannot answer the prompt; run inside a TTY, or use `--permission-mode full` in trusted environments |
-| Wrapping looks wrong | run `.term` to see the width sources, then set `BAI_TERM_WIDTH` if needed |
+| Wrapping looks wrong | run `/term` to see the width sources, then set `BAI_TERM_WIDTH` if needed |
 | Math is shown as Unicode | check that `latex` / `dvipng` are installed, or force `--latex-mode image` |
 | No colors | check `BAI_COLOR` (`never` / `auto` / `always`) and true-color support |
 | Tools are never called | function calling needs a `-c` tool file or MCP; small models may be restricted, `--no-limit-tools` lifts that |
@@ -317,4 +383,4 @@ This project is for learning and personal entertainment, not for commercial use.
 
 ---
 
-Full reference: `bai --usage`; in-session help: `.help`.
+Full reference: `bai --usage`; in-session help: `/help`.

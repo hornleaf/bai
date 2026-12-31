@@ -2,7 +2,7 @@
 
 [English](README_EN.md) | **简体中文**
 
-一个**单文件、零构建**的 Bash 终端 AI 助手：在终端里与任意 OpenAI 兼容服务对话，支持流式输出、思维链、函数工具调用、MCP、会话保存与续聊、LaTeX 公式渲染，以及可自定义的 logo 与等待动画。
+一个**单文件、零构建**的 Bash 终端 AI 助手（要求 Bash 5.3+）：在终端里与任意 OpenAI 兼容服务对话，支持流式/非流式输出、思维链、函数工具调用与并行执行、MCP、会话保存与续聊、LaTeX 公式渲染，以及可自定义的 logo 与等待动画。
 灵感来自 [openai-terminal-assistant](https://github.com/worthable/openai-terminal-assistant)。
 
 ![bai 会话预览](preview1.png)
@@ -11,16 +11,18 @@
 
 ## 特性
 
-- **流式对话**：SSE 增量解析，思维链与正文分别着色，工具调用边生成边展示；
-- **函数工具（Function Calling）**：JSON Lines 工具文件，内置 `run_command` 与 `send_image`，支持 MCP（stdio / HTTP）；
-- **交互式权限确认**：方向键菜单（本次允许 / 本会话允许 / 拒绝），也支持 `y` / `a` / `n` 快捷键，非交互终端自动拒绝；
-- **会话管理**：`--save-session` / `--continue` / `--resume`，自动保存、上下文自动压缩、记录导入导出；
-- **输入增强**：`@"文件路径"` 引用文件与图片、`@prefix` 前缀续写、管道输入、`.file` 提交材料；
-- **公式渲染**：LaTeX → PNG（`latex` + `dvipng` + `chafa`/`catimg`），失败或非交互终端自动退回 Unicode；
-- **外观**：自定义 logo（文件 + `R,G,B` 彩色令牌 + `{{...}}` 渐变标记）、等待动画样式、渐变模式（彩色 / 灰度 / 双色）；
-- **接口适配**：`chat/completions` 与 `Responses` 双风格（`--api-style`）；
-- **本地模型**：`--llamacpp-launch` 一键拉起 llama.cpp 服务并连接；
-- **本地化**：内置简体中文（`zh_CN`），可导入其它语言文件。
+- **流式 / 非流式对话**：SSE 增量解析，思维链与正文分别着色；两种请求模式都支持多轮工具调用，非流式每轮响应立即刷新用量与状态，工具执行和会话保存渐进更新；
+- **并行工具调用**：默认串行，使用 `--tool-parallel N` 显式开启；流式与非流式共用执行器，完成即回写结果；MCP 与有状态内置工具自动保持串行；
+- **函数工具（Function Calling）**：JSON Lines 工具文件；内置 `builtin-run_command`、`builtin-send_image`、`builtin-use_skill` 等工具，支持 `--builtin-tools` 直接启用，以及 MCP（stdio / HTTP）；
+- **交互式权限确认**：方向键菜单（本次允许 / 本会话允许 / 拒绝），也支持 y / a / n 快捷键；非交互终端自动拒绝；工具名与 JSON 参数会在权限确认和执行前统一校验；
+- **配置安全与统一目录**：默认配置统一放在 `${XDG_CONFIG_HOME:-$HOME/.config}/$arg0` 下；rc/env 采用严格赋值校验并防循环/重复加载；
+- **会话管理**：--save-session / --continue / --resume，自动保存、上下文自动压缩、记录导入导出；
+- **输入与补全**：`@"文件路径"` 引用文件与图片、`@prefix` 前缀续写、管道输入；`/set`、`/run` 等 `/` 前缀指令（兼容旧 `.` 写法）；支持自定义 `/xxx` 函数补全与调用；默认只在 `!`、`! `、`.run` 或 `/run` 后补全环境命令；
+- **公式渲染**：LaTeX → PNG（latex + dvipng + chafa/catimg），失败或非交互终端自动退回 Unicode；
+- **外观**：自定义 logo（文件 + R,G,B 彩色令牌 + {{...}} 渐变标记）、等待动画样式、渐变模式（彩色 / 灰度 / 双色）；
+- **接口适配**：chat/completions 与 Responses 双风格（--api-style）；
+- **本地模型**：--llamacpp-launch 一键拉起 llama.cpp 服务并连接；
+- **本地化**：内置简体中文（zh_CN），可导入其它语言文件。
 
 ## 依赖
 
@@ -28,7 +30,7 @@
 
 | 命令 | 用途 |
 | --- | --- |
-| `bash` | 运行本体，建议 **5.3+**（更早版本可运行，但缺少 `read` 补全等新特性） |
+| `bash` | 运行本体，**要求 5.3+**（依赖 `${ command; }` 与 `read -E`；低版本会直接报错退出） |
 | `curl` | 发起 HTTP 请求 |
 | `jq` | JSON 解析与请求体构造 |
 | `sed` / `cat` / `grep` / `file` | 基础文本处理与文件类型判断 |
@@ -37,7 +39,7 @@
 
 | 命令 | 用途 |
 | --- | --- |
-| `bat` | 语法高亮（`.code` 与静态输出） |
+| `bat` | 语法高亮（`/code` 与静态输出） |
 | `fzf` | 历史记录反向搜索（Ctrl-R）与文件选择 |
 | `gum` | 交互增强（部分场景替代内置实现） |
 | `yazi` | 内置文件选择增强 |
@@ -91,6 +93,28 @@ bai -f ~/.config/bai/deepseek.rc
 
 需要一份配置模板？运行 `bai --create-config` 生成可选填的配置文件，`bai --edit-rcfile` 编辑启动时执行的 rc 文件。
 
+## 配置目录
+
+所有默认配置统一位于：
+
+```bash
+${XDG_CONFIG_HOME:-$HOME/.config}/$arg0
+```
+
+$arg0 是当前入口脚本名（例如 bai 或 bai.bash），因此不同入口拥有独立配置目录。
+
+| 配置 | 默认路径 |
+| --- | --- |
+| 启动 rc | `$BAI_CONFIG_DIR/chatrc` |
+| 环境变量文件 | `$BAI_CONFIG_DIR/env` |
+| MCP 配置 | `$BAI_CONFIG_DIR/mcp.json` |
+| 渐变预设 | `$BAI_CONFIG_DIR/gradient.conf` |
+| 技能目录 | `$BAI_CONFIG_DIR/skills`（同时保留共享的 `~/.agents/skills`） |
+
+- rc 与 env 文件存在时会在启动阶段自动加载；支持 `KEY=VALUE`、`export`、引号与简单 `$VAR` / `"${VAR}"` 展开，拒绝分号/管道/重定向/命令替换等危险写法，并阻止自引用或重复加载。
+- rc/env 文件大小限制为 80–2048 字节；`--config/-f` 可指定其它环境变量文件，`--norc` 跳过 rc。
+- `--create-config` 可生成配置模板，`--edit-rcfile` 编辑当前入口的 chatrc。
+
 ## 命令行选项
 
 `bai --usage` 查看完整说明，这里是常用部分：
@@ -112,6 +136,9 @@ bai -f ~/.config/bai/deepseek.rc
 | `--auto-compact` 等 | 上下文自动压缩（`--compact-model`、`--compact-keep`、`--compact-threshold`） |
 | `--permission-mode` | 工具权限模式：`normal` / `full` / `auto` |
 | `--tool-timeout` / `--tool-output-limit` | 工具超时秒数 / 单次输出上限字符 |
+| `--tool-parallel` | 工具并行最大并发数（0/1 串行，默认；N>1 时仅显式开启并行） |
+| `--builtin-tools` | 不提供工具文件也启用内置工具 |
+| `--no-chat-welcome` | 进入连续对话模式时不显示欢迎词 |
 | `--mcp-config` / `--no-mcp` | MCP 配置路径 / 禁用 MCP |
 | `--wait-style` / `--wait-gradient` | 等待动画样式 / 渐变模式 |
 | `--logo-file` / `--logo-mode` | 自定义 logo 文件 / logo 色彩模式 |
@@ -122,33 +149,48 @@ bai -f ~/.config/bai/deepseek.rc
 
 ## 会话指令
 
-连续对话模式下以 `.` 开头，`.help <指令>` 查看详细用法：
+连续对话模式下以 `/` 开头（旧 `.` 前缀仍兼容），`/help <指令>` 查看详细用法；`!` 前缀可直接执行 Shell 命令，`:` 前缀可直接调用工具：
 
 | 指令 | 说明 |
 | --- | --- |
-| `.help` | 帮助与按键说明 |
-| `.exit [状态码]` | 退出会话 |
-| `.clear` | 清空对话并重置轮次 |
-| `.cls` | 清屏 |
-| `.list` | 列出当前对话 |
-| `.code [preview] [索引]` | 复制最近一轮中的代码块 |
-| `.file <文件>` | 向当前对话提交（或替换）文件/图片 |
-| `.files list / push / del` | 服务商侧文件管理 |
-| `.run <命令>` | 在本机执行 Shell 命令 |
-| `.eval <提示词>` | 让模型生成命令并执行 |
-| `.call <工具> <参数>` | 手动执行已导入的函数工具 |
-| `.set <项>? <值>?` | 查看/修改会话配置 |
-| `.record <文件> <import / export>` | 导入/导出对话记录 |
-| `.compact [show / undo / tools]` | 压缩上下文（摘要旧对话，保留最近若干轮） |
-| `.models` | 列出服务商模型与上下文长度 |
-| `.sessions` | 列出已保存的会话 |
-| `.mcp` | 查看已加载的 MCP server 与工具数 |
-| `.perms` | 查看工具权限级别与会话内授权状态 |
-| `.api` | 查看接口适配层自检信息 |
-| `.term` | 查看终端尺寸来源（排查折行宽度问题） |
-| `.logo [preview / off / color / gray / dual / none / <文件>]` | 自定义 logo |
+| `/help [指令]` | 帮助与按键说明 |
+| `/exit [状态码]` | 退出会话 |
+| `/clear` | 清空对话并重置轮次 |
+| `/cls` | 清屏 |
+| `/list` | 列出当前对话 |
+| `/code [preview] [索引]` | 复制最近一轮中的代码块 |
+| `/pass` | 空操作，等价于直接回车 |
+| `/file <文件>` | 向当前对话提交（或替换）文件/图片 |
+| `/files list / push / del` | 服务商侧文件管理 |
+| `/run <命令>` | 在本机执行 Shell 命令 |
+| `/eval <提示词>` | 让模型生成命令并执行 |
+| `/call <工具> <参数>` | 手动执行已导入的函数工具 |
+| `/set <项>? <值>?` | 查看/修改会话配置 |
+| `/record <文件> <import / export>` | 导入/导出对话记录 |
+| `/compact [show / undo / tools]` | 压缩上下文（摘要旧对话，保留最近若干轮） |
+| `/models` | 列出服务商模型与上下文长度 |
+| `/sessions` | 列出已保存的会话 |
+| `/mcp` | 查看已加载的 MCP server 与工具数 |
+| `/perms [list / set / reset / mode / grant / revoke]` | 查看/调整工具权限与会话授权 |
+| `/api` | 查看接口适配层自检信息 |
+| `/term` | 查看终端尺寸来源（排查折行宽度问题） |
+| `/logo [preview / off / mode / file]` | 自定义 logo |
+| `/skill [list / reload / show]? <名字>?` | 列出、重扫、预览或加载技能 |
 
-## 函数工具
+## 局内补全与斜杠函数
+
+- 默认 `BAI_COMPLETION_SCOPE=bang-only`：普通输入首词只补全 `/` 指令等局内命令，不补全环境命令；只有 `!`、`! `、`.run` 或 `/run` 后才补全环境命令。
+- 使用 `/set completion-scope all`（或 `BAI_COMPLETION_SCOPE=all`）可恢复 Bash 默认命令补全行为；`bang-only` 仍是默认值。
+- 自定义斜杠函数会被自动发现，既可补全也可直接调用：
+
+```bash
+# 写入 $BASH_ENV 指定的启动文件（或包装脚本）中
+function /hello { echo "hello $*"; }
+```
+
+  之后输入 `/hello 世界` 即可执行，`/hel<Tab>` 会补全 `/hello`。
+
+## 函数工具## 函数工具
 
 ### 工具文件（`--callfile`，JSON Lines）
 
@@ -163,26 +205,43 @@ bai -f ~/.config/bai/deepseek.rc
 
 ### 内置工具
 
-开启 Function Calling（提供 `-c` 工具文件或 MCP）后自动注册：
+启用 Function Calling（提供 `-c` 工具文件、MCP，或使用 `--builtin-tools`）后可用的内置工具：
 
 | 工具 | 权限 | 说明 |
 | --- | --- | --- |
-| `run_command` | `medium`（首次确认） | 在子 Shell 执行一条非交互命令，返回 stdout + stderr 与退出码 |
-| `send_image` | `low` | 把图片作为消息返回给模型（工具结果只能是文本，图片走单独的 user 消息） |
+| `builtin-run_command` | `medium`（首次确认） | 在子 Shell 执行非交互命令，支持纯文本/ANSI 输出、pty 模式与行列参数 |
+| `builtin-send_image` | `low` | 把图片作为消息返回给模型（工具结果只能是文本，图片走单独的 user 消息） |
+| `builtin-use_skill` | `low` | 按名字加载技能正文 |
+| `builtin-get_terminal_title` / `builtin-set_terminal_title` 等 | `low` | 终端标题与输出提示符前缀的读写辅助工具 |
 
-开关：`--no-tools run_command` 单次禁用；`BAI_RUN_COMMAND_TOOL` / `BAI_SELF_IMAGE` 全局开关。
+开关：`--builtin-tools` 直接启用内置工具；`--no-tools builtin-run_command` 单次禁用；`BAI_RUN_COMMAND_TOOL` / `BAI_SELF_IMAGE` 全局开关。
+
+### 并行工具调用
+
+流式与非流式请求都支持同一条执行器：
+
+```bash
+bai --tool-parallel 4 ...      # 最多 4 个工具并行
+```
+
+- 默认 `0/1` 串行；只有显式设置 `N > 1` 才开启并行；也可用 `BAI_TOOL_PARALLEL` 或 `/set tool-parallel 4`。
+- 权限确认按工具调用顺序先完成，再并行执行；并行工具的输出分别缓冲，完成时整块展示，结果按完成顺序即时回写，`tool_call_id` 正确对应。
+- MCP 工具与会修改会话/终端状态的内置工具会让整批自动退回串行，避免共享管道或状态竞争；任一工具出错不影响其他工具完成。
+- 打断标记会终止运行中的工具进程树，并为未执行工具补上打断结果。
+
+### 权限模型
 
 ### 权限模型
 
 - **级别**（工具定义里的 `permission`）：`never` 静默放行、`low` 风险检查、`medium`（默认）首次询问、`always` 每次都问；
 - **模式**（`--permission-mode`）：`normal` 按级别判断；`full` 全部放行；`auto` 额外调用一次模型判定高危；
 - **确认菜单**：行内方向键菜单「本次允许 / 本会话允许 / 拒绝」，默认光标停在「拒绝」，`↑↓` 选择、`Enter` 确认、`Esc` 取消，也可用 `y` / `a` / `n`；`BAI_PERMISSION_ASK_TIMEOUT`（默认 60s）超时按拒绝处理；非交互终端直接拒绝并回写一条 `[权限]` 工具消息；
-- 会话内调整：`.perms set <工具> <级别>`、`.perms reset <工具>`、`.perms mode <模式>`；
+- 会话内调整：`/perms set <工具> <级别>`、`/perms reset <工具>`、`/perms mode <模式>`；
 - `auto` 模式的审查结果按「工具 + 参数」指纹缓存（`BAI_PERMISSION_CACHE_TTL` 控制有效期，`BAI_PERMISSION_CACHE=false` 关闭）。
 
 ### MCP
 
-配置文件默认 `${XDG_CONFIG_HOME:-~/.config}/bai/mcp.json`：
+配置文件默认 `${XDG_CONFIG_HOME:-~/.config}/<arg0>/mcp.json`：
 
 ```json
 {"servers": [
@@ -191,20 +250,27 @@ bai -f ~/.config/bai/deepseek.rc
 ]}
 ```
 
-有 `command` 走 stdio，有 `url` 走 HTTP；工具名统一为 `mcp__<server>__<tool>`。用 `--mcp-config` 指定其它路径，`--no-mcp` 关闭，`.mcp` 查看状态。
+有 `command` 走 stdio，有 `url` 走 HTTP；工具名统一为 `mcp__<server>__<tool>`。用 `--mcp-config` 指定其它路径，`--no-mcp` 关闭，`/mcp` 查看状态。
+
+## 安全加固
+
+- 工具名必须在已注册工具白名单中；工具参数必须是合法 JSON 对象或数组，未知工具/非法参数会直接拒绝并回写错误，不会进入权限确认或命令执行。
+- 权限确认对 `builtin-run_command` 展示完整命令参数；其他工具参数过长时会明确提示授权覆盖未显示内容。
+- rc/env 配置只接受安全的赋值语句，并进行真实路径去重与循环引用防护。
+- 技能目录默认读取 `$BAI_CONFIG_DIR/skills` 与 `~/.agents/skills`。
 
 ## 会话与上下文
 
 - 保存：`--save-session` 或 `BAI_SESSION_AUTOSAVE=true` 自动保存（默认目录 `${XDG_STATE_HOME:-~/.local/state}/bai/sessions`）；
-- 续聊：`--continue` 继续最近一次（当前目录优先），`--resume <id|last>` 恢复指定会话，`.sessions` 列出已保存会话；
-- 压缩：`--auto-compact` 在上下文占用超过阈值时把旧对话摘要化，保留最近 N 轮原文；`.compact` 手动压缩/查看/撤销；
-- 记录：`.record <文件> export/import` 导出或导入对话（不包含指令执行）。
+- 续聊：`--continue` 继续最近一次（当前目录优先），`--resume <id|last>` 恢复指定会话，`/sessions` 列出已保存会话；
+- 压缩：`--auto-compact` 在上下文占用超过阈值时把旧对话摘要化，保留最近 N 轮原文；`/compact` 手动压缩/查看/撤销；
+- 记录：`/record <文件> export/import` 导出或导入对话（不包含指令执行）。
 
 ## 外观
 
 ### 等待动画
 
-`-w / --wait-style` 选择动画样式（`bar` 默认、`dotmatrix`、`bell`、`block`、`roll`、`invisible` 等），`BAI_WAIT_FRAME=false` 或 `.set wait-frame false` 可隐藏转动的帧前缀，只保留文字与计时。
+`-w / --wait-style` 选择动画样式（`bar` 默认、`dotmatrix`、`bell`、`block`、`roll`、`invisible` 等），`BAI_WAIT_FRAME=false` 或 `/set wait-frame false` 可隐藏转动的帧前缀，只保留文字与计时。
 
 ### 渐变
 
@@ -222,7 +288,7 @@ bai -f ~/.config/bai/deepseek.rc
 ```bash
 BAI_WAIT_DUAL_COLORS="0,0,255:255,0,0"   # r,g,b:r,g,b，默认 255,128,255:128,255,255
 BAI_WAIT_DUAL_STYLE=band                 # band（默认，亮带横扫）/ flow（渐变滑动）/ static（静止）
-.set wait-dual-colors 0,0,255:255,0,0    # 会话内同样可改
+/set wait-dual-colors 0,0,255:255,0,0    # 会话内同样可改
 ```
 
 ### Logo
@@ -230,14 +296,14 @@ BAI_WAIT_DUAL_STYLE=band                 # band（默认，亮带横扫）/ flow
 ```bash
 bai --logo-file ./logo.txt          # 文件作为 logo
 bai --logo-mode dual                # auto（跟随等待渐变）/ color / gray / dual / none
-.logo preview                       # 会话内预览
+/logo preview                       # 会话内预览
 ```
 
 文件里支持 `R,G,B<字符>` 彩色令牌与 `{{...}}` 渐变标记，纯文本原样输出。
 
 ### 终端宽度
 
-宽度按 `/dev/tty` → stdin → `tput` → `LINES/COLUMNS` 依次探测；若终端上报宽度不准（Web/移动端终端常见），用 `BAI_TERM_WIDTH=<列数>` 强制指定，`.term` 可查看各来源与最终取值。
+宽度按 `/dev/tty` → stdin → `tput` → `LINES/COLUMNS` 依次探测；若终端上报宽度不准（Web/移动端终端常见），用 `BAI_TERM_WIDTH=<列数>` 强制指定，`/term` 可查看各来源与最终取值。
 
 ## LaTeX 公式
 
@@ -252,7 +318,7 @@ bai --logo-mode dual                # auto（跟随等待渐变）/ color / gray
 
 ## 接口风格
 
-`--api-style chat|responses`：默认 `chat`（`/v1/chat/completions`）；`responses` 走 `/v1/responses`（DeepSeek 等实现），思维链、工具调用、图片输入均已适配。`.api` 可查看当前风格与自检信息。
+`--api-style chat|responses`：默认 `chat`（`/v1/chat/completions`）；`responses` 走 `/v1/responses`（DeepSeek 等实现），思维链、工具调用、图片输入均已适配。`/api` 可查看当前风格与自检信息。
 
 ## 本地模型（llama.cpp）
 
@@ -287,7 +353,7 @@ bai --export-l10n-file ./zh_CN.txt      # 导出内置中文作为模板
 | 现象 | 处理 |
 | --- | --- |
 | 权限确认被直接拒绝 | 非交互终端（管道/CI）无法回答确认，需在 TTY 中运行，或用 `--permission-mode full`（仅限可信环境） |
-| 折行位置不对 | 执行 `.term` 查看宽度来源，必要时设 `BAI_TERM_WIDTH` |
+| 折行位置不对 | 执行 `/term` 查看宽度来源，必要时设 `BAI_TERM_WIDTH` |
 | 公式显示为 Unicode | 检查 `latex` / `dvipng` 是否安装，或 `--latex-mode image` 强制 |
 | 没有颜色 | 检查 `BAI_COLOR`（`never`/auto`/always`）与终端真彩色支持 |
 | 工具没有被调用 | 需用 `-c` 指定工具文件或配置 MCP；小模型可能被工具限制，`--no-limit-tools` 可放开 |
@@ -317,4 +383,4 @@ bai --export-l10n-file ./zh_CN.txt      # 导出内置中文作为模板
 
 ---
 
-完整说明：`bai --usage`；会话内帮助：`.help`。
+完整说明：`bai --usage`；会话内帮助：`/help`。

@@ -23,14 +23,10 @@ set -o emacs # 显式启用 Emacs 模式
 #   #4: 将进度状态设置为 “不确定”，此时将忽略 <进度>
 
 # =======================================================
-# Bash 迎来更新 ( 5.2.37 ~ 5.3.0 )，Bai 将积极使用新的脚本特性
-# 新的命令替换
-#   * ${ command; }   # 无需创建子进程，即可获取命令输出
-#   * ${| command; }  # 直接在当前 Shell 中执行命令，并将结果存入变量 REPLY
-# 内建命令增强
-#   * read     # 新增选项 `-E`，在 `-e` 的基础上增强了补全功能，可以使用当前 Shell 已加载的补全函数
-#   * source   # 新增选项 `-p <PATH>`，该选项将在指定的一组 PATH 路径中寻找文件名并执行，例：
-#       source -p dir/to/path:home/user example
+# 仅支持 Bash 5.3 及以上
+# Bai 依赖的 5.3 特性：
+#   * ${ command; }   # 无需创建子进程即可获取命令输出
+#   * read -E         # 在 read 输入时使用当前 Shell 已注册的补全函数
 # 更多更新内容参见 https://tiswww.case.edu/php/chet/bash/NEWS
 
 # =======================================================
@@ -62,16 +58,12 @@ set -o emacs # 显式启用 Emacs 模式
 # 对于非中国区域语言的不适用警告
 [[ "${LANG:-C.UTF-8}" =~ ^zh_(CN|HK|TW).+$ ]] || echo 'WARNING: Non Chinese regions may not function properly.' >&2
 
-# 对于未跟进最新的 Bash 的不适用警告和部分向下兼容
-BASH_LATEST_VERSION=5.3
-if [[ "$BASH_VERSION" =~ ^"$BASH_LATEST_VERSION" ]];then
-  complete -r;local_complete=true
-  read_e_option="-E"
-else
-  echo -e "WARNING: Not Bash$ {BASH_LATEST_VERSION}x Version may cause malfunction." >&2
-  local_complete=false
-  read_e_option="-e"
+# 仅支持 Bash 5.3 及以上
+if (( BASH_VERSINFO[0] < 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 3) ));then
+  echo -e "\e[31mERROR:\e[0m Bai requires Bash 5.3 or newer (current: $BASH_VERSION)." >&2
+  exit 1
 fi
+complete -r
 
 # 拦截脚本内容执行
 [[ "$0" == "$BASH" ]] && echo -e "\e[31mERROR:\e[0m Do not allow the use of source command and other similar methods for execution." && return
@@ -1191,7 +1183,7 @@ function Get-Session-Help {
        ['mcp']="${ L10n-zh-Hans "session_help.msg.mcp 用法: /mcp\n 展示已加载的 MCP server、PID 与工具数量"; }"
        ['api']="${ L10n-zh-Hans "session_help.msg.api 用法: /api\n 展示当前接口风格（chat/responses）、请求地址与实现状态"; }"
        ['term']="${ L10n-zh-Hans "session_help.msg.term 用法: /term\n 展示终端尺寸各探测来源与最终 Get-TWidth 结果"; }"
-       ['skill']="${ L10n-zh-Hans "session_help.msg.skill 用法: /skill [list|reload|show]? <名字>?\n  技能来自 ~/.config/bai/skills 与 ~/.agents/skills（目录内 SKILL.md 或单文件 .md）\n  list 列出全部，reload 重新扫描，show <名字> 预览正文，<名字> 把正文加载进当前对话\n  模型的 use_skill 工具与 /skill <名字> 等价，正文按需加载"; }"
+       ['skill']="${ L10n-zh-Hans "session_help.msg.skill 用法: /skill [list|reload|show]? <名字>?\n  技能来自 ${XDG_CONFIG_HOME:-$HOME/.config}/${arg0:-bai}/skills 与 ~/.agents/skills（目录内 SKILL.md 或单文件 .md）\n  list 列出全部，reload 重新扫描，show <名字> 预览正文，<名字> 把正文加载进当前对话\n  模型的 use_skill 工具与 /skill <名字> 等价，正文按需加载"; }"
      ['perms']="${ L10n-zh-Hans "session_help.msg.perms 用法: /perms [list|set|reset|mode|grant|revoke]\n /perms                      展示工具权限与授权状态（含工具组）\n /perms set <工具> <级别>     运行时改级别（never/low/medium/always）\n /perms reset <工具>          恢复为声明值\n /perms mode <模式>           切换模式（normal/full/auto）\n /perms grant <工具|组>       本会话放行一个工具或一整组\n /perms revoke <工具|组>      撤销本会话放行"; }"
   )
 
@@ -1588,7 +1580,7 @@ function Create-Config {
     BAI_WAIT_GRADIENT:select[gradient,rainbow,gray,none]#"${ L10n-zh-Hans "create_config.bai_wait_gradient 颜色方案 (预设名请编辑配置)"; }"
     BAI_WAIT_DUAL_COLORS:string#"${ L10n-zh-Hans "create_config.bai_wait_dual_colors 渐变调色板 (多色用冒号串联，支持 #rrggbb 与 [2x]/[24fps])"; }"
     BAI_GRADIENT_STYLE:select[band,flow,static]#"${ L10n-zh-Hans "create_config.bai_gradient_style 渐变动效 (band/flow/static)"; }"
-    BAI_GRADIENT_CONF:file#"${ L10n-zh-Hans "create_config.bai_gradient_conf 渐变预设文件 (默认 ~/.config/bai/gradient.conf)"; }"
+    BAI_GRADIENT_CONF:file#"${ L10n-zh-Hans "create_config.bai_gradient_conf 渐变预设文件 (默认 ${XDG_CONFIG_HOME:-$HOME/.config}/${arg0}/gradient.conf)"; }"
     BAI_WAIT_SPEED:string#"${ L10n-zh-Hans "create_config.bai_wait_speed 渐变速率 1.5x / 24fps"; }"
     BAI_WAIT_FRAME:bool#"${ L10n-zh-Hans "create_config.bai_wait_frame 是否显示等待动画的帧前缀"; }"
     BAI_WAIT_GRAY_STYLE:select[band,sine,white,breath,contrast,ramp]#"${ L10n-zh-Hans "create_config.bai_wait_gray_style 灰度渐变风格"; }"
@@ -2301,9 +2293,9 @@ function bai_wait_gradient_mode {
   local m="${1:-${BAI_WAIT_GRADIENT:-gradient}}"
   case "${m,,}" in
     rainbow|colour|true|on)                     echo rainbow;;
-    gray|grey|grayscale|grey-scale|灰度)        echo gray;;
+    gray|grey|grayscale|grey-scale)        echo gray;;
     dual|two|two-color|duo|multi|palette|gradient) echo dual;;
-    none|off|plain|false|关闭)                  echo none;;
+    none|off|plain|false)                  echo none;;
     *) return 1;;
   esac
 }
@@ -2346,17 +2338,14 @@ function bai_wait_gray_style {
 }
 
 # 规范化渐变调色板（2 个或更多颜色）
-# 渐变预设表：内置 flow / color，用户配置默认读 $XDG_CONFIG_HOME/bai/gradient.conf
+# 渐变预设表：内置 flow / color，用户配置默认读 ${XDG_CONFIG_HOME:-$HOME/.config}/$arg0/gradient.conf
 # 每行 name = colors[2x] / colors[24fps]，# 开头为注释
 # 用法: bai_gradient_presets
 function bai_gradient_presets {
   printf '%s\t%s\n' flow 'ff80ff:80ffff[2x]' color 'ff8080:80ff80:8080ff[1.5x]'
   local _app="${arg0:-bai}"
-  local f="${BAI_GRADIENT_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/$_app/gradient.conf}"
-  # 兼容：用 bai.bash 等镜像名运行时，回退到 ~/.config/bai/gradient.conf
-  if [ -z "${BAI_GRADIENT_CONF:-}" ] && [ ! -r "$f" ] && [ "$_app" != bai ];then
-    f="${XDG_CONFIG_HOME:-$HOME/.config}/bai/gradient.conf"
-  fi
+  local _base="${BAI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/$_app}"
+  local f="${BAI_GRADIENT_CONF:-${_base}/gradient.conf}"
   [ -r "$f" ] && [ -f "$f" ] || return 0
   awk '
     /^[[:space:]]*#/ { next }
@@ -2534,8 +2523,8 @@ function bai_wait_gradient_apply {
     *)              __bai_wait_palette_equal=true;;
   esac
   case "$(printf '%s' "${BAI_GRADIENT_STYLE:-${BAI_WAIT_DUAL_STYLE:-band}}" | tr 'A-Z' 'a-z')" in
-    band|sweep|扫光)   __bai_wait_dual_style=band;;
-    static|fixed|固定) __bai_wait_dual_style=static;;
+    band|sweep)   __bai_wait_dual_style=band;;
+    static|fixed) __bai_wait_dual_style=static;;
     *)                 __bai_wait_dual_style=flow;;
   esac
   debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.wait_gradient 等待指示器渐变模式: %s（灰度风格 %s）" "$mode" "$__bai_gray_style"; }"
@@ -2571,8 +2560,6 @@ function bai_wait_render {
 }
 
 function Wait-Task {
-  [ "$__wait_task_frame" ] || Switch-Wait-Frame "${BAI_WAIT_STYLE:-}"
-  [ "$__bai_wait_gradient" ] || bai_wait_gradient_apply
   local ARG1="$1"
   local ARG2="$2"
   local frame=0
@@ -2583,6 +2570,9 @@ function Wait-Task {
   case "${ARG1:-null}" in
     null)return;;
     wait)
+      # 仅真正显示等待动画时才初始化帧/渐变，kill/清理退出路径不应触发调试输出
+      [ "$__wait_task_frame" ] || Switch-Wait-Frame "${BAI_WAIT_STYLE:-}"
+      [ "$__bai_wait_gradient" ] || bai_wait_gradient_apply
     # 永远等待
       local start_time=$(date +%s)
       Set-Osc-Progress doubt
@@ -2606,6 +2596,8 @@ function Wait-Task {
       fi
       ;;
     *) 
+      [ "$__wait_task_frame" ] || Switch-Wait-Frame "${BAI_WAIT_STYLE:-}"
+      [ "$__bai_wait_gradient" ] || bai_wait_gradient_apply
     # 使用 kill 命令判断进程存在，不存在即停止等待
       local start_time=$(date +%s)
       Set-Osc-Progress doubt
@@ -5254,7 +5246,7 @@ function bai_tool_run_command {
 #   目录形式: <skills>/<name>/SKILL.md      单文件形式: <skills>/<name>.md
 #   frontmatter 取 name / description；正文用 bai_skill_body 取出（去掉 frontmatter）
 #   目录只由 BAI_SKILLS_DIRS 决定（冒号分隔）；
-#   默认: ~/.config/<arg0>/skills:~/.config/bai/skills:~/.agents/skills
+#   默认: ${XDG_CONFIG_HOME:-$HOME/.config}/<arg0>/skills:~/.agents/skills
 #   同名技能先命中者优先
 ########################################################################
 
@@ -5275,7 +5267,8 @@ function bai_skills_enabled {
 function bai_skill_dirs {
   local _app="${arg0:-bai}" d seen=" " _rest
   local _spec="${BAI_SKILLS_DIRS-}"
-  local _def="${XDG_CONFIG_HOME:-$HOME/.config}/$_app/skills:${XDG_CONFIG_HOME:-$HOME/.config}/bai/skills:$HOME/.agents/skills"
+  local _base="${BAI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/$_app}"
+  local _def="${_base}/skills:$HOME/.agents/skills"
   [ -n "$_spec" ] || _spec="$_def"
   _rest="$_spec"
   while [ -n "$_rest" ];do
@@ -6114,7 +6107,7 @@ function bai_mcp_setup {
       BAI_CALLING_FILE="$tools_file"
     fi
     USE_TOOLS=true
-    msg "${ L10n-zh-Hans "mcp.loaded 已加载 %s 个 MCP server，工具已合并" "$started"; }"
+    BAI_MCP_STARTUP_NOTICE="${ L10n-zh-Hans "mcp.loaded 已加载 %s 个 MCP server，工具已合并" "$started"; }"
   fi
   return 0
 }
@@ -8800,6 +8793,9 @@ function Set-Env {
 arg0="${BASH_SOURCE##*/}"
 arg0="${arg0%.sh}"
 
+# 默认配置目录（所有默认配置文件/目录都基于此路径）
+BAI_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/$arg0"
+
 # 版本信息 status_version 在 --version 时按需计算（避免每次启动 fork date/wc/gawk）
 
 
@@ -8808,7 +8804,9 @@ arg0="${arg0%.sh}"
 # 历史记录
 Set-Env BAI_HISTFILE "$HOME/.bash_${arg0}_chat_history"; HISTFILE="$BAI_HISTFILE"
 # 首次执行命令的文件
-Set-Env BAI_RC_FILE "$HOME/.${arg0}_chatrc"
+Set-Env BAI_RC_FILE "$BAI_CONFIG_DIR/chatrc"
+# 环境变量文件
+Set-Env BAI_ENV_FILE "$BAI_CONFIG_DIR/env"
 # 限制对话轮次
 Set-Env BAI_LIMIT_TURNS true
 # 限制工具调用
@@ -8825,6 +8823,8 @@ Set-Env BAI_WAIT_GRAY_STYLE band
 Set-Env BAI_LOGO_FILE ""
 # logo 色彩模式：auto（跟随等待渐变，默认）/ color / gray / none
 Set-Env BAI_LOGO_MODE auto
+# 渐变预设配置文件
+Set-Env BAI_GRADIENT_CONF "$BAI_CONFIG_DIR/gradient.conf"
 # 本地化语言模块性能模式
 Set-Env BAI_LOCATE_PERFORMANCE_MODE true
 
@@ -8897,7 +8897,7 @@ Set-Env BAI_INTERRUPT true
 Set-Env BAI_DOUBLE_CTRLC_WINDOW 2
 # MCP 总开关与配置文件
 Set-Env BAI_MCP true
-Set-Env BAI_MCP_CONFIG "${XDG_CONFIG_HOME:-${HOME:-/tmp}/.config}/bai/mcp.json"
+Set-Env BAI_MCP_CONFIG "$BAI_CONFIG_DIR/mcp.json"
 # 最多保留多少个会话文件
 Set-Env BAI_SESSION_KEEP 50
 
@@ -9280,7 +9280,7 @@ for arg in "$@";do
         'BAI_TOOL_CALL_DISPLAY'          "${ L10n-zh-Hans "help.env_other.tool_call_display 工具调用行显示粒度 (full, short, hide)"; }"
         'BAI_CLI_AUTOFIX'                "${ L10n-zh-Hans "help.env_other.cli_autofix 命令行参数拼写纠错，默认 true（false 只保留归一化与前缀）"; }"
         'BAI_SKILLS'                     "${ L10n-zh-Hans "help.env_other.skills 技能功能开关，默认 true"; }"
-        'BAI_SKILLS_DIRS'                "${ L10n-zh-Hans "help.env_other.skills_dirs 技能目录（冒号分隔；默认 ~/.config/<arg0>/skills:~/.config/bai/skills:~/.agents/skills）"; }"
+        'BAI_SKILLS_DIRS'                "${ L10n-zh-Hans "help.env_other.skills_dirs 技能目录（冒号分隔；默认 ${XDG_CONFIG_HOME:-$HOME/.config}/<arg0>/skills:~/.agents/skills）"; }"
         'BAI_SKILLS_HINT'                "${ L10n-zh-Hans "help.env_other.skills_hint 输入命中技能时提示，默认 true"; }"
         'BAI_SKILLS_TOOL'                "${ L10n-zh-Hans "help.env_other.skills_tool 注册 use_skill 工具，默认 true"; }"
         'BAI_LATEX_RENDER'               "${ L10n-zh-Hans "help.env_other.latex_render 是否渲染 LaTeX 公式（为 ${c34}false${c0} 时: ${c32}--no-latex${c0}）"; }"
@@ -10625,7 +10625,7 @@ fi
 # 进行第一个调试输出
 Get-Timer
 debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.script_init_complete 脚本初始化完成, 耗时: %s" "$Get_Timer"; }"
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.loading_main_functions 开始加载主功能..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.loading_main_functions 进入主功能准备阶段"; }"
 Get-Timer
 
 ########################################################################
@@ -10678,7 +10678,7 @@ fi
 
 ########################################################################
 
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.starting_type_check 开始筛查变量类型..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.starting_type_check 开始审查配置类型"; }"
 
 ## 筛查非法值
 typeof_index=0
@@ -10745,7 +10745,7 @@ if ! ((${#type_invalid[@]}==0));then
   let typeof_index++
 fi
 
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.type_check_complete.value 筛查变量类型完成, 继续筛查多目标类型变量..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.type_check_complete.value 配置审查完成, 继续审查列表配置"; }"
 
 # 组合多目标变量列表
 vararray_typeof=(
@@ -10763,7 +10763,7 @@ done
 
 # 报告异常的多目标类型变量
 if ! ((${#__check_vararray[@]}==0));then
-  emsg "${ L10n-zh-Hans "env.vars_composite_type_invalid 环境变量多目标类型异常"; }"
+  emsg "${ L10n-zh-Hans "env.vars_composite_type_invalid 环境变量列表类型异常"; }"
   echo -e "${c34}${ L10n-zh-Hans "env.vars_invalid_list 异常变量:"; }${c0}"
   printf " - ${c32}%s${c0}\n" "${__check_vararray[@]}"
   echo -e "${c34}${ L10n-zh-Hans "env.vars_invalid_explanation 说明:"; }${c0}"
@@ -10773,11 +10773,11 @@ if ! ((${#__check_vararray[@]}==0));then
 fi
 
 ((typeof_index==0)) || {
-  debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.env_vars_check_failed 环境变量类型检查未通过，退出脚本"; }"
+  debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.env_vars_check_failed 列表配置检查未通过，退出脚本"; }"
   exit 1
 }
 
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.type_check_complete.values 变量类型检查完成, 将多目标类型变量转换为数组..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.type_check_complete.values 列表配置检查通过, 将列表转换为数组"; }"
 
 # 将组合类型变量转换为数组, 并覆写第一个索引作为默认值 key => key_in_array, key_in_array[0] => key
 for i in ${vararray_typeof[@]};do
@@ -10854,7 +10854,7 @@ fi
 
 ########################################################################
 
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.building_openai_basic_request_body 构建 OpenAI 基本请求体..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.building_openai_basic_request_body 构建 Chat Completions API 标准请求 body"; }"
 
 # 制作起始请求内容
 builtin printf -v data \
@@ -10867,7 +10867,7 @@ builtin printf -v data \
 
   $OPENAI_ENABLE_STREAM && $OPENAI_INCLUDE_USGAE && data="$(jq '.stream_options.include_usage = true' <<<"$data")"
 
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.openai_basic_request_body_complete 基本请求体构建完成, 继续扩展请求体..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.openai_basic_request_body_complete body 构建完成，扩展选项中"; }"
 
 # 检查键存在
 function data.haskey { jq -e "$1" <<< "$data" &>/dev/null; }
@@ -10902,7 +10902,7 @@ __bai_shared_switches=(
   disable
 )
 
-# 可自定义的思考开关
+# 可自定义的思维链开关
 function thinking.setkey(){
   local key="${BAI_THINKING_OPTION:-thinking}"
   local enable_value="${BAI_THINKING_KEY_ENABLE:-{\"type\":\"enabled\"}}"
@@ -10912,7 +10912,7 @@ function thinking.setkey(){
   if [[ "$1" == "default" ]];then
     data.delkey "$key"
     ${BAI_FUNC_SILENCE:-false} ||
-      msg "${ L10n-zh-Hans "option.thinking.del_value 思考选项将使用供应商默认值"; }"
+      msg "${ L10n-zh-Hans "option.thinking.del_value 思维链选项将使用供应商默认值"; }"
     return 0
   fi
   if ! data.haskey "$key";then
@@ -10922,15 +10922,15 @@ function thinking.setkey(){
   if [[ "$1" == "enable" ]];then
     data.setkey "$key" "$enable_value" --json
     ${BAI_FUNC_SILENCE:-false} ||
-      msg "${ L10n-zh-Hans "option.thinking.enable_value 思考选项已启用"; }"
+      msg "${ L10n-zh-Hans "option.thinking.enable_value 思维链已启用"; }"
       return 0
   elif [[ "$1" == "disable" ]];then
     data.setkey "$key" "$disable_value" --json
     ${BAI_FUNC_SILENCE:-false} ||
-      msg "${ L10n-zh-Hans "option.thinking.disable_value 思考选项已禁用"; }"
+      msg "${ L10n-zh-Hans "option.thinking.disable_value 思维链已禁用"; }"
       return 0
   fi
-  emsg "${ L10n-zh-Hans "option.thinking.invalid_value 思考选项无效: ${c33}%s${c0}, 可选值: ${c32}%s${c0}" "$1" "delete | enable | disable"; }"
+  emsg "${ L10n-zh-Hans "option.thinking.invalid_value 思维链选项无效: ${c33}%s${c0}, 可选值: ${c32}%s${c0}" "$1" "delete | enable | disable"; }"
 }
 
 # 可自定义的搜索开关
@@ -11024,7 +11024,7 @@ if [ "$OPENAI_STOP_TEXTS" ];then
   data.append "stop" "$array2json"                     # 结束标语
 fi
 
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.expanding_personalized_content 正在扩展个性化内容..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.expanding_personalized_content 扩展选项构建完成，插入个性化条目"; }"
 
 # 用户名
 [ "$BAI_USERNAME" ] && {
@@ -11065,20 +11065,19 @@ fi
 
 # 补充：对于过小规模的模型禁用 function calling 功能，并发起警告
 if $BAI_LIMIT_TOOLS;then
-  debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.limiting_tools_detected 检测到限制工具调用功能，正在检查模型规模..."; }"
+  debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.limiting_tools_detected 工具限制选项未关闭，简单检查模型规模 (根据名称)"; }"
   if [[ "$OPENAI_API_MODEL" =~ ^.+[:-](([0-4]\.[1-9]|[1-4])[bB])$ ]];then
-    debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.small_model_detected 显式指向的模型规模过小，将变量 TOOLS 设置为 false，发出警告"; }"
     USE_TOOLS=false
-    msg "${ L10n-zh-Hans "msg.small_model_warning 显式指向的模型规模过小 (${c33}%s${c0})，已禁用 ${c32}Function Calling${c0} 功能，请使用更大参数量 (${c36}=<${c0}${c35}5b${c0}) 的模型或手动调用指令" "${BASH_REMATCH[1]}"; }"
+    msg "${ L10n-zh-Hans "msg.small_model_warning 模型名称声明的规模过小 (${c33}%s${c0})，已禁用 ${c32}Function Calling${c0} 功能，请使用更大参数量 (${c36}=<${c0}${c35}5b${c0}) 的模型或手动调用指令" "${BASH_REMATCH[1]}"; }"
   else
-    debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.model_size_ok 模型无显式指向，跳过判断并继续加载工具预处理"; }"
+    debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.model_size_ok 模型名称无显式指向，继续加载工具预处理"; }"
   fi
 fi
 
 # 启用 Function Calling 功能
 if $USE_TOOLS;then
   __bai_disable_function=(${BAI_DISABLE_TOOLS//,/ })
-  debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.function_calling_enabled Function Calling 功能已启用，正在加载工具预处理..."; }"
+  debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.function_calling_enabled 工具调用能力已启用，正在预处理工具声明"; }"
   data.append "tool_choice" "auto" --no-json
   toolsdata="$(sed -E '/^\/\/.+$/d' "$BAI_CALLING_FILE" | jq -s)"
   tools="$(jq '. |= map({"type": "function","function": .})' <<<"$toolsdata")" 
@@ -11103,7 +11102,7 @@ if $USE_TOOLS;then
     __bai_f_stderr="${__bai_f_rest%% *}"; function_code="${__bai_f_rest#* }"
     __bai_function_tools+=("$function_fromjson_name")
     [[ " ${__bai_disable_function[*]} " == *" ${function_fromjson_name} "* ]] && {
-      debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.function_disabled_by_user 发现命令行参数要求禁用的函数: %s, 需要在请求中移除" "$function_fromjson_name"; }"
+      debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.function_disabled_by_user 发现要求禁用的工具: %s, 移除该条目" "$function_fromjson_name"; }"
       data="$(jq --arg name "$function_fromjson_name" 'del(.tools[] | select(.function.name == $name))' <<< "$data")"
       continue
     }
@@ -11124,7 +11123,7 @@ if $USE_TOOLS;then
   done < <(jq -r '.[] | .name + " " + (.explicitly // "false") + " " + (.depend // "NULL") + " " + (.stderr // "true") + " " + .function' <<< "$toolsdata")
   unset __bai_f_rest __bai_f_explicit __bai_f_depend __bai_f_stderr
   ((${#__bai_disable_function[@]}==0)) || {
-    debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.checking_disabled_functions 筛查命令行参数指定但工具文件中并不存在的函数"; }"
+    debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.checking_disabled_functions 正在检查不存在的函数"; }"
     __bai_disable_function_notfound=()
     for for_arg_tools in "${__bai_disable_function[@]}";do
       for for_file_tools in "${__bai_function_tools[@]}";do
@@ -11139,7 +11138,7 @@ if $USE_TOOLS;then
       __bai_disable_function_notfound+=("$for_arg_tools")
     done
     if ! ((${#__bai_disable_function_notfound[@]}==0));then
-      debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.disabled_functions_not_found 命令行参数指定的排除项中有不存在的函数，%s 应当拒绝启动" "${arg0^^}"; }"
+      debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.disabled_functions_not_found 指定的排除项中有不存在的函数，%s 应当拒绝启动" "${arg0^^}"; }"
       emsg "${ L10n-zh-Hans "msg.disabled_functions_not_found 不存在的函数工具:"; }"
       printf " ${c34}-${c0} ${c33}%s${c0}\n" "${__bai_disable_function_notfound[@]}"
       exec echo
@@ -11170,7 +11169,7 @@ BAI_TITLE_OLD="${BAI_TITLE}"
 
 # 会话前置准备
 
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.readline_configuring 配置 ReadLine 选项..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.readline_configuring 配置 ReadLine 选项"; }"
 
 # ReadLine 配置
 __bai_readline_config=(
@@ -11188,7 +11187,7 @@ for i in ${__bai_readline_config[@]};do
   bind "set $i on"
 done
 
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.readline_configured ReadLine 配置完成, 随后绑定按键"; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.readline_configured ReadLine 配置完成, 进行按键绑定"; }"
 
 # 绑定按键
 bind -x '"\C-h":"echo -n '$'\e[32m''[Ctrl-H]'$'\e[0m''\ ;Get-Session-Help"' 2>/dev/null
@@ -11206,7 +11205,7 @@ if $__has_extend_fzf;then
   bind -x '"\C-r":"bai-query-history"' 2>/dev/null
 fi
 
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.session_init_ready 会话记录初始化完成，加载指令选项..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.session_init_ready 命令历史记录初始化完成，加载指令选项"; }"
 
 # 无参数时进入连续对话模式
 # 参数准备
@@ -11214,7 +11213,17 @@ if ((${#OPENAI_USER_PROMPT}==0));then
   INTERACT_MODE=true    CSAA=false
   PRINT=true   ERRON=false   DEBUG=${DEBUG:-false}
   RCSAA=false  LEXEC=false   CALL=auto
-  SET=(PRINT ERRON DEBUG RCSAA LEXEC OPENAI_API_MODEL BAI_CALLTOOLS OPENAI_ENABLE_SEARCH OPENAI_ENABLE_THINKING OPENAI_REASONING_EFFORT BAI_INTERACT_COMPLE BAI_STREAM_SAFE BAI_CONTEXT_COMPRESS BAI_COMPRESS_KEEP_TURNS BAI_COMPRESS_THRESHOLD BAI_COMPRESS_MODEL BAI_TOOL_TIMEOUT BAI_TOOL_PARALLEL BAI_TOOL_OUTPUT_LIMIT BAI_BUILTIN_TOOLS BAI_TOOL_STRIP_ANSI BAI_TOOL_CALL_DISPLAY BAI_CLI_AUTOFIX BAI_SKILLS BAI_PERMISSION_MODE BAI_API_STYLE BAI_LATEX_RENDER BAI_LATEX_MODE BAI_CONTEXT_FROM_API BAI_MODELS_CACHE_TTL BAI_SESSION_AUTOSAVE BAI_SESSION_KEEP BAI_DOUBLE_CTRLC_WINDOW BAI_WAIT_GRADIENT BAI_WAIT_GRAY_STYLE BAI_WAIT_DUAL_COLORS BAI_GRADIENT_STYLE BAI_WAIT_SPEED BAI_WAIT_FRAME BAI_LOGO_FILE BAI_LOGO_MODE BAI_COMPLETION_SCOPE)
+  SET=(
+    PRINT ERRON DEBUG RCSAA LEXEC OPENAI_API_MODEL BAI_CALLTOOLS OPENAI_ENABLE_SEARCH
+    OPENAI_ENABLE_THINKING OPENAI_REASONING_EFFORT BAI_INTERACT_COMPLE BAI_STREAM_SAFE
+    BAI_CONTEXT_COMPRESS BAI_COMPRESS_KEEP_TURNS BAI_COMPRESS_THRESHOLD BAI_COMPRESS_MODEL
+    BAI_TOOL_TIMEOUT BAI_TOOL_PARALLEL BAI_TOOL_OUTPUT_LIMIT BAI_BUILTIN_TOOLS
+    BAI_TOOL_STRIP_ANSI BAI_TOOL_CALL_DISPLAY BAI_CLI_AUTOFIX BAI_SKILLS BAI_PERMISSION_MODE
+    BAI_API_STYLE BAI_LATEX_RENDER BAI_LATEX_MODE BAI_CONTEXT_FROM_API BAI_MODELS_CACHE_TTL
+    BAI_SESSION_AUTOSAVE BAI_SESSION_KEEP BAI_DOUBLE_CTRLC_WINDOW BAI_WAIT_GRADIENT
+    BAI_WAIT_GRAY_STYLE BAI_WAIT_DUAL_COLORS BAI_GRADIENT_STYLE BAI_WAIT_SPEED BAI_WAIT_FRAME
+    BAI_LOGO_FILE BAI_LOGO_MODE BAI_COMPLETION_SCOPE
+  )
   SET_ALIAS=(
     print-effect:bool         erron-effect:bool
     debug-output:bool         eval-skipask:bool
@@ -11224,8 +11233,11 @@ if ((${#OPENAI_USER_PROMPT}==0));then
     interact-complete:bool    safe-stream:bool
     compress-auto:bool        compress-keep:number
     compress-threshold:number compress-model:string
-    tool-timeout:number       tool-parallel:number    tool-output-limit:number builtin-tools:bool tool-strip-ansi:bool
-    tool-call-display:string   cli-autofix:bool   skills:bool
+    tool-timeout:number       tool-parallel:number
+    tool-output-limit:number  builtin-tools:bool
+    tool-strip-ansi:bool
+    tool-call-display:string  cli-autofix:bool
+    skills:bool
     permission-mode:string    api-style:string
     latex-render:bool         latex-mode:string
     context-from-api:bool     models-ttl:number
@@ -11261,7 +11273,7 @@ if ((${#OPENAI_USER_PROMPT}==0));then
     "${ L10n-zh-Hans "msg.set_description.tool_strip_ansi 模型获取工具输出前是否前剥离 ANSI 转义与不可见控制字符"; }"
     "${ L10n-zh-Hans "msg.set_description.tool_call_display 工具调用行显示粒度: full (default), short, hide"; }"
     "${ L10n-zh-Hans "msg.set_description.cli_autofix 命令行参数拼写纠错，默认开启 (true, false)"; }"
-    "${ L10n-zh-Hans "msg.set_description.skills 技能功能开关，默认开启 (true, false)；技能目录 ~/.config/bai/skills 与 ~/.agents/skills"; }"
+    "${ L10n-zh-Hans "msg.set_description.skills 技能功能开关，默认开启 (true, false)；技能目录 ${XDG_CONFIG_HOME:-$HOME/.config}/${arg0:-bai}/skills 与 ~/.agents/skills"; }"
     "${ L10n-zh-Hans "msg.set_description.permission_mode 工具权限模式 (normal, full, auto)"; }"
     "${ L10n-zh-Hans "msg.set_description.api_style 接口风格: chat=chat/completions (default)，responses=Responses API"; }"
     "${ L10n-zh-Hans "msg.set_description.latex_render 是否启用 LaTeX 公式渲染"; }"
@@ -11288,7 +11300,7 @@ if $INTERACT_MODE && [[ -z "$BAI_SHELL_PROMPT" ]];then
   BAI_SHELL_PROMPT="\[${c32}\][$arg0 chat]\[${c0}\]|$(bash -ic 'echo ${PS1}' </dev/null 2>/dev/null) "
 fi
 
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.session_ready 会话选项准备就绪，检查指令补全功能..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.session_ready 会话选项准备就绪，检查并注册补全接管"; }"
 
 ########################################################################
 
@@ -11326,7 +11338,6 @@ function __bai_shell_arg_completion {
 }
 function bai_completion_scope_apply {
   $INTERACT_MODE || return 0
-  $local_complete || return 0
   if [[ "${BAI_COMPLETION_SCOPE:-bang-only}" == "bang-only" ]];then
     complete -I -F __bai_initial_completion
     complete -F __bai_shell_arg_completion '!' .run /run
@@ -11357,8 +11368,7 @@ function instruct.append(){
 FUNCTION_CODE_BLOCK
 }
 
-if $local_complete;then
-  debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.local_complete_available Bash ReadLine 高级补全功能可用，正在注册指令补全规则..."; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.local_complete_available 注册指令补全规则"; }"
   # 局内设置
   instruct.append set <<'EOM'
   case "$prev" in
@@ -11382,12 +11392,11 @@ if $local_complete;then
     ;;
     wait-gradient|wait-preset)
       local _gp="" _gf
-      for _gf in "$HOME/.config/bai/gradient.conf" "$HOME/.config/bai.bash/gradient.conf";do
-        [[ -r "$_gf" ]] && while IFS= read -r _l;do
-          [[ "$_l" =~ ^[[:space:]]*# ]] && continue
-          [[ "$_l" == *=* ]] && _gp+="${_l%%=*} "
-        done < "$_gf"
-      done
+      _gf="${BAI_GRADIENT_CONF:-${BAI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/${arg0:-bai}}/gradient.conf}"
+      [[ -r "$_gf" ]] && while IFS= read -r _l;do
+        [[ "$_l" =~ ^[[:space:]]*# ]] && continue
+        [[ "$_l" == *=* ]] && _gp+="${_l%%=*} "
+      done < "$_gf"
       COMPREPLY=($(compgen -W "gradient rainbow gray none ${_gp}" -- "$cur"))
     ;;
     gradient-style)
@@ -11547,8 +11556,6 @@ EOM
 
   debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.instruct_registered 指令补全规则注册完成。"; }"
 
-fi
-
 # 按 completion-scope 注册/移除 Readline 补全规则（默认 bang-only）
 bai_completion_scope_apply
 
@@ -11575,7 +11582,7 @@ BAI_MENTIONS_RESOLVED=false
 
 Get-Timer
 debug "PID: $$，${ L10n-zh-Hans "debug.memory_usage 当前进程占用内存:"; } $(ps -o rss= -p $$ | gawk '{printf "%.2f MiB", $1/1024}')"
-debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.all_ready 所有前置功能已就绪，耗时 %s，进入主循环..." "$Get_Timer"; }"
+debug "${ DEBUG_MESSAGE=true L10n-zh-Hans "debug.all_ready 所有前置功能已就绪，耗时 %s，进入主循环" "$Get_Timer"; }"
 
 # 显示 logo
 $INTERACT_MODE && $BAI_PRINT_WELCOME && {
@@ -11588,6 +11595,9 @@ $INTERACT_MODE && $BAI_PRINT_WELCOME && {
   [ "$BAI_USERNAME" ] && echo && L10n-zh-Hans "message.login.wolcome_user 欢迎，%s\n" "$BAI_USERNAME"
   echo
 }
+
+# MCP 加载提示延后到欢迎信息之后输出
+[ -n "${BAI_MCP_STARTUP_NOTICE:-}" ] && msg "$BAI_MCP_STARTUP_NOTICE"
 
 # 限制用户对话轮次
 __max_turns=32
@@ -11653,7 +11663,7 @@ while true;do
 
     # 用户输入
     Refresh-User-Prompt
-    read $read_e_option -rp "$__BAI_CHAT_PS1 " OPENAI_USER_PROMPT
+    read -E -rp "$__BAI_CHAT_PS1 " OPENAI_USER_PROMPT
     _return=$?
     __bai_multline_prompt="\[${c35}\]>>\[${c0}\]"
     Get-Var-Extend __bai_multline_prompt a:p
@@ -12247,12 +12257,11 @@ exit $?
 #     case "$prev" in
 #         --wait-gradient)
 #             local _gp="" _gf
-#             for _gf in "$HOME/.config/bai/gradient.conf" "$HOME/.config/bai.bash/gradient.conf";do
-#                 [[ -r "$_gf" ]] && while IFS= read -r _l;do
-#                     [[ "$_l" =~ ^[[:space:]]*# ]] && continue
-#                     [[ "$_l" == *=* ]] && _gp+="${_l%%=*} "
-#                 done < "$_gf"
-#             done
+#             _gf="$HOME/.config/bai/gradient.conf"
+#             [[ -r "$_gf" ]] && while IFS= read -r _l;do
+#                 [[ "$_l" =~ ^[[:space:]]*# ]] && continue
+#                 [[ "$_l" == *=* ]] && _gp+="${_l%%=*} "
+#             done < "$_gf"
 #             COMPREPLY=($(compgen -W "gradient rainbow gray none flow color ${_gp}" -- "$cur"))
 #             return
 #         ;;
