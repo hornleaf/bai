@@ -7,7 +7,14 @@ Inspired by [openai-terminal-assistant](https://github.com/worthable/openai-term
 
 ![bai session preview](preview1.png)
 
-More previews: [preview2.png](preview2.png) · [preview3.png](preview3.png)
+<details>
+<summary>More previews</summary>
+
+![bai session preview 2](preview2.png)
+
+![bai session preview 3](preview3.png)
+
+</details>
 
 ## Features
 
@@ -71,7 +78,7 @@ Option 3 — download `bai` manually and `chmod +x bai`.
 ```bash
 export OPENAI_API_KEY="sk-..."                        # required
 export OPENAI_BASE_URL="https://api.deepseek.com"     # any OpenAI-compatible endpoint
-export OPENAI_API_MODEL="deepseek-flash,deepseek-chat" # candidate list, first available wins
+export OPENAI_API_MODEL="deepseek-flash[1m],deepseek-v4-pro" # candidate list, first available wins; optional ctx suffix
 
 bai -n                        # streaming multi-turn chat
 bai "explain this script" < script.sh   # one-shot with piped input
@@ -190,7 +197,7 @@ function /hello { echo "hello $*"; }
 
   Then `/hello world` runs it, and `/hel<Tab>` completes to `/hello`.
 
-## Function tools## Function tools
+## Function tools
 
 ### Tool file (`--callfile`, JSON Lines)
 
@@ -344,9 +351,10 @@ Format: the first line is `Language: xx_XX`, every later line is `key value` (sp
 
 ## Compatibility
 
-- Linux is the primary development and test platform;
-- macOS and Windows (MSYS2 / Git Bash) mostly work, but some features (image display, OSC progress, terminal size probing, completion) are not fully verified;
-- A UTF-8 terminal with true color (24-bit) is recommended; otherwise the gradients degrade.
+- Windows Subsystem for Linux (WSL) is the primary development and test environment;
+- Windows Terminal fully supports the required terminal features (`Sixel` / `OSC52` / `OSC94` / `OSC0`, etc.);
+- macOS and Windows (MSYS2 / Git Bash) work, but their compatibility is not verified;
+- A UTF-8 terminal with true color (24-bit) is recommended; otherwise the dual-color/grayscale gradients degrade.
 
 ## Troubleshooting
 
@@ -366,7 +374,7 @@ When changing the script, keep it a single file and update `README.md` and `READ
 
 ## Acknowledgements
 
-- **DeepSeek V4.1 Flash 1017** — contributed most of the later code and the README writing
+- **[DeepSeek V4.1 Flash 1214](https://deepseek.com/) & [DeepSeek Harness](https://www.deepseek.com/harness/)** — contributed most of the later code and README writing
 - **[jq](https://jqlang.github.io/jq/)** — JSON parsing and request building
 - **[bat](https://github.com/sharkdp/bat)** — code highlighting
 - **[Chafa](https://hpjansson.org/chafa/)** — generic terminal image display

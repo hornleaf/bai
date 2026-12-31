@@ -7,7 +7,14 @@
 
 ![bai 会话预览](preview1.png)
 
-更多预览：[preview2.png](preview2.png) · [preview3.png](preview3.png)
+<details>
+<summary>更多预览</summary>
+
+![bai 会话预览 2](preview2.png)
+
+![bai 会话预览 3](preview3.png)
+
+</details>
 
 ## 特性
 
@@ -71,7 +78,7 @@ install -m 755 bai /usr/local/bin/bai
 ```bash
 export OPENAI_API_KEY="sk-..."                        # 必需
 export OPENAI_BASE_URL="https://api.deepseek.com"     # 任意 OpenAI 兼容服务
-export OPENAI_API_MODEL="deepseek-flash,deepseek-chat" # 可给候选列表，自动选第一个可用
+export OPENAI_API_MODEL="deepseek-flash[1m],deepseek-v4-pro"    # 可给候选列表，自动选第一个可用，可选指定 ctx
 
 bai -n                  # 流式连续对话
 bai "解释一下这个脚本" < script.sh   # 单次对话 + 管道输入
@@ -190,7 +197,7 @@ function /hello { echo "hello $*"; }
 
   之后输入 `/hello 世界` 即可执行，`/hel<Tab>` 会补全 `/hello`。
 
-## 函数工具## 函数工具
+## 函数工具
 
 ### 工具文件（`--callfile`，JSON Lines）
 
@@ -344,8 +351,9 @@ bai --export-l10n-file ./zh_CN.txt      # 导出内置中文作为模板
 
 ## 环境兼容
 
-- Linux 为主要的开发与测试环境；
-- macOS 与 Windows（MSYS2 / Git Bash）可用，但部分特性（图片显示、OSC 进度、终端尺寸探测、补全）未完全验证；
+- Windows Subsystem For Linux 为主要的开发与测试环境；
+- WindowsTerminal 可完整支持所需的终端特性 (`Sixel` / `OSC52` / `OSC94` / `OSC0` 等等)；
+- macOS 与 Windows（MSYS2 / Git Bash）可用，但其兼容性未验证；
 - 建议使用支持真彩色（24-bit）与 UTF-8 的终端，否则双色/灰度渐变会退化。
 
 ## 排错
@@ -366,7 +374,7 @@ bai --export-l10n-file ./zh_CN.txt      # 导出内置中文作为模板
 
 ## 鸣谢
 
-- **DeepSeek V4.1 Flash 1017** —— 贡献了后期的大部分代码与 README 编写
+- **[DeepSeek V4.1 Flash 1214](https://deepseek.com/) & [DeepSeek Harness](https://www.deepseek.com/harness/)** —— 贡献了后期的大部分代码与 README 编写
 - **[jq](https://jqlang.github.io/jq/)** —— JSON 解析与请求体构造
 - **[bat](https://github.com/sharkdp/bat)** —— 代码高亮渲染
 - **[Chafa](https://hpjansson.org/chafa/)** —— 通用终端图像显示
