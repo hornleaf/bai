@@ -349,6 +349,30 @@ Format: the first line is `Language: xx_XX`, every later line is `key value` (sp
 
 > **About the `locate/` directory**: `en_US.txt`, `ja_JP.txt` and `ru_RU.txt` there are **quick machine translations** of the built-in Chinese produced with the **Hy-MT2-1.8B-Q8_0** model. They are **not human-proofread or corrected**: expect mistranslations, missing strings, inconsistent terminology and formatting glitches. Treat them as a starting point for your own edits; corrections in a PR are very welcome.
 
+## Benchmark mode
+
+A built-in benchmark mode with no external dependencies, for comparing startup and core parse/render performance across Bash 5.3+ compatible shells.
+
+```bash
+BAI_BENCHMARK=1 ./bai                         # silent test (default)
+BAI_BENCHMARK=2 ./bai                         # also print a rendered Markdown average table
+BAI_BENCHMARK=1 BAI_BENCHMARK_MODE=nonstream ./bai
+BAI_BENCHMARK=1 BAI_BENCHMARK_CHUNKS=1000 ./bai
+BAI_BENCHMARK=1 BAI_BENCHMARK_ROUNDS=20 ./bai
+```
+
+- **Isolated and silent**: skips rc/env, skills, MCP, tool files, sessions, history, API/`/models` requests, and optional external extensions (bat/gum/fzf/yazi/etc.). Built-in synthetic responses drive the real streaming/non-streaming parse and render pipeline.
+- **Averaged over 10 rounds**: by default each benchmark item is measured over 10 full subprocess rounds (`BAI_BENCHMARK_ROUNDS` overrides this), reporting `elapsed_ms` / `avg_ms` / `rounds`. `BAI_BENCHMARK_MODE=stream|nonstream` (default `stream`); `BAI_BENCHMARK_CHUNKS` defaults to `200`.
+- **Items**: `startup`, `l10n`, `stream_delta`, `json_unescape`, `tool_delta`, `render_pipeline_stream` / `render_pipeline_nonstream`.
+- **Silent output example**:
+  ```text
+  BAI_BENCHMARK_ITEM name=startup elapsed_ms=139.55 avg_ms=139.55 rounds=10
+  BAI_BENCHMARK_ITEM name=l10n elapsed_ms=30.70 avg_ms=30.70 rounds=10
+  BAI_BENCHMARK_RESULT mode=stream chunks=200 elapsed_ms=343.22 avg_ms=343.22 rounds=10 exit_code=0 shell=bash version=5.3...
+  ```
+- **Compatible shells**: the benchmark still requires Bash 5.3+ features (${ command; }, `read -E`, `EPOCHREALTIME`). Unsupported shells such as zsh/dash report the missing feature at startup and exit 1; compatible shells that provide these features (including a renamed bash) can run it.
+- **Disable**: `BAI_BENCHMARK=0` (or `false`, `off`, `no`, or unset) keeps the normal mode with no benchmark overhead.
+
 ## Compatibility
 
 - Windows Subsystem for Linux (WSL) is the primary development and test environment;

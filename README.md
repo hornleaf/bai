@@ -349,6 +349,30 @@ bai --export-l10n-file ./zh_CN.txt      # 导出内置中文作为模板
 
 > **关于 `locate/` 目录**：其中的 `en_US.txt`、`ja_JP.txt`、`ru_RU.txt` 是使用 **Hy-MT2-1.8B-Q8_0** 模型对内置中文做的**简单机器翻译**，**未经过人工校对与修正**，可能存在错译、漏译、术语不一致或格式问题，仅供试用与二次修改参考。欢迎修正后提交 PR。
 
+## Benchmark 模式
+
+内置零外部依赖的 benchmark 模式，用于比较不同 Bash 5.3+ 兼容 shell 的启动与核心解析/渲染性能。
+
+```bash
+BAI_BENCHMARK=1 ./bai                         # 静默测试（默认）
+BAI_BENCHMARK=2 ./bai                         # 额外输出渲染后的 Markdown 平均表格
+BAI_BENCHMARK=1 BAI_BENCHMARK_MODE=nonstream ./bai
+BAI_BENCHMARK=1 BAI_BENCHMARK_CHUNKS=1000 ./bai
+BAI_BENCHMARK=1 BAI_BENCHMARK_ROUNDS=20 ./bai
+```
+
+- **静默隔离**：不读取 rc/env、不加载技能/MCP/工具文件/会话/历史，不访问 API 或 `/models`，也不启用 bat/gum/fzf/yazi 等可选外部扩展；由内置合成响应驱动真实的流式/非流式解析与渲染链路。
+- **十轮取平均**：默认运行 10 轮完整子进程测试（`BAI_BENCHMARK_ROUNDS` 可覆盖），对每个测试项输出 `elapsed_ms` / `avg_ms` / `rounds`；`BAI_BENCHMARK_MODE=stream|nonstream`（默认 `stream`），`BAI_BENCHMARK_CHUNKS` 默认 `200`。
+- **测试项**：`startup`、`l10n`、`stream_delta`、`json_unescape`、`tool_delta`、`render_pipeline_stream` / `render_pipeline_nonstream`。
+- **静默输出示例**：
+  ```text
+  BAI_BENCHMARK_ITEM name=startup elapsed_ms=139.55 avg_ms=139.55 rounds=10
+  BAI_BENCHMARK_ITEM name=l10n elapsed_ms=30.70 avg_ms=30.70 rounds=10
+  BAI_BENCHMARK_RESULT mode=stream chunks=200 elapsed_ms=343.22 avg_ms=343.22 rounds=10 exit_code=0 shell=bash version=5.3...
+  ```
+- **兼容 shell**：benchmark 仍坚持使用 Bash 5.3+ 特性（${ command; }、`read -E`、`EPOCHREALTIME`）；不支持的 shell（如 zsh/dash）会在入口报告缺少的特性并以状态 1 退出；支持这些特性的兼容 shell（包括改名后的 bash）可以运行。
+- **关闭方式**：`BAI_BENCHMARK=0`（或 `false` / `off` / `no` / 留空）时保持普通模式，不产生 benchmark 开销。
+
 ## 环境兼容
 
 - Windows Subsystem For Linux 为主要的开发与测试环境；
