@@ -2,6 +2,73 @@
 # shellcheck shell=bash disable=1102,2068,2145,2104,2199,1105
 
 # =======================================================
+# Benchmark 模式（BAI_BENCHMARK）能力探测：
+# 必须使用 POSIX 语法，并在任何 Bash 5.3 专属语法之前执行，
+# 这样 zsh/dash 等其他 shell 在 benchmark 模式下也能得到清晰报告并退出，
+# 而不会直接抛出难懂的语法错误。
+# Benchmark 仍坚持使用 Bash 5.3+ 特性；检测不通过即报告并退出 1。
+# =======================================================
+case "${BAI_BENCHMARK:-}" in
+  ''|0|false|FALSE|False|off|OFF|no|NO) BAI_BENCHMARK_ENABLED=false ;;
+  *)
+    if ! ( eval 'v="${ echo ok; }"; [ "$v" = ok ]' ) 2>/dev/null;then
+      printf '%s\n' 'ERROR: BAI_BENCHMARK requires Bash 5.3+ feature: ${ command; } (value substitution). Current shell does not support it.' >&2
+      exit 1
+    fi
+    if ! ( eval 'printf "ok\n" | read -E __bai_probe' ) 2>/dev/null;then
+      printf '%s\n' 'ERROR: BAI_BENCHMARK requires Bash 5.3+ feature: read -E (registered completion). Current shell does not support it.' >&2
+      exit 1
+    fi
+    if [ -z "${EPOCHREALTIME:-}" ];then
+      printf '%s\n' 'ERROR: BAI_BENCHMARK requires Bash 5.3+ feature: EPOCHREALTIME. Current shell does not support it.' >&2
+      exit 1
+    fi
+    BAI_BENCHMARK_ENABLED=true
+    ;;
+esac
+BAI_BENCHMARK_VALUE="${BAI_BENCHMARK:-}"
+BAI_BENCHMARK_START="${EPOCHREALTIME:-}"
+BAI_BENCH_ITEM_NAMES=()
+BAI_BENCH_ITEM_MS=()
+
+# 读取当前微秒时间（纯 Bash，EPOCHREALTIME）
+function bai_bench_now_us {
+  local __t="${EPOCHREALTIME//[!0-9]/}"
+  __bai_bench_now_us=$(( 10#$__t ))
+}
+
+# Benchmark 结果汇总（EXIT trap 调用；不使用任何外部命令）
+function bai_benchmark_finish {
+  local __rc="${1:-${?}}"
+  $BAI_BENCHMARK_ENABLED || return "$__rc"
+  local __end="${EPOCHREALTIME:-}" __start="${BAI_BENCHMARK_START:-}" __us="0"
+  if [[ -n "$__start" && -n "$__end" ]];then
+    local __s="${__start//[!0-9]/}" __e="${__end//[!0-9]/}"
+    if [[ -n "$__s" && -n "$__e" ]];then
+      __us=$(( 10#$__e - 10#$__s ))
+    fi
+  fi
+  if [[ -n "${BAI_BENCHMARK_TURN_START:-}" ]];then
+    bai_bench_now_us
+    local __turn_us=$(( __bai_bench_now_us - BAI_BENCHMARK_TURN_START ))
+    BAI_BENCH_ITEM_NAMES+=("render_pipeline_${BAI_BENCHMARK_MODE:-stream}")
+    BAI_BENCH_ITEM_MS+=("$__turn_us")
+    unset BAI_BENCHMARK_TURN_START
+  fi
+  local __fd="${BAI_BENCHMARK_OUT_FD:-1}"
+  local __shell="${BASH##*/}" __version="${BASH_VERSION:-unknown}" __i
+  for ((__i=0; __i<${#BAI_BENCH_ITEM_NAMES[@]}; __i++));do
+    printf 'BAI_BENCHMARK_ITEM name=%s elapsed_us=%s\n' "${BAI_BENCH_ITEM_NAMES[__i]}" "${BAI_BENCH_ITEM_MS[__i]}" >&"$__fd"
+  done
+  printf 'BAI_BENCHMARK_RESULT mode=%s chunks=%s elapsed_us=%s exit_code=%s shell=%s version=%s\n' \
+    "${BAI_BENCHMARK_MODE:-stream}" "${BAI_BENCHMARK_CHUNKS:-200}" "$__us" "$__rc" "$__shell" "$__version" >&"$__fd"
+  return "$__rc"
+}
+if $BAI_BENCHMARK_ENABLED;then
+  trap 'bai_benchmark_finish' EXIT
+fi
+
+# =======================================================
 # set -x  # 调试输出
 # set -o  # 发生错误时立即退出
 set -o pipefail # 管道中任意命令失败时返回非零状态
@@ -56,10 +123,10 @@ set -o emacs # 显式启用 Emacs 模式
 
 
 # 对于非中国区域语言的不适用警告
-[[ "${LANG:-C.UTF-8}" =~ ^zh_(CN|HK|TW).+$ ]] || echo 'WARNING: Non Chinese regions may not function properly.' >&2
+! $BAI_BENCHMARK_ENABLED && { [[ "${LANG:-C.UTF-8}" =~ ^zh_(CN|HK|TW).+$ ]] || echo 'WARNING: Non Chinese regions may not function properly.' >&2; }
 
 # 仅支持 Bash 5.3 及以上
-if (( BASH_VERSINFO[0] < 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 3) ));then
+if [[ "$BAI_BENCHMARK_ENABLED" != true ]] && (( BASH_VERSINFO[0] < 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 3) ));then
   echo -e "\e[31mERROR:\e[0m Bai requires Bash 5.3 or newer (current: $BASH_VERSION)." >&2
   exit 1
 fi
@@ -76,7 +143,7 @@ case ${BAI_OS_TYPE,,} in
   msys*)OSE="WindowsNT (MSYS2)";;
   *)OSE="$BAI_OS_TYPE (Unknown)";; 
 esac
-[ -n "$OSE" ] && echo -e "\e[33mWARNING:\e[0m Untested system '$OSE' cannot guarantee stability." >&2
+! $BAI_BENCHMARK_ENABLED && [ -n "$OSE" ] && echo -e "\e[33mWARNING:\e[0m Untested system '$OSE' cannot guarantee stability." >&2
 
 # __BAI_FUNCTIONS_HEAD__
 
@@ -87,13 +154,18 @@ esac
 c0='\e[0m' c4='\e[4m' c31='\e[31m' c32='\e[32m' c33='\e[33m' c34='\e[34m'
 c35='\e[35m' c36='\e[36m' c237='\e[2;37m' h25='\e[?25h' l25='\e[?25l' ek='\e[K'
 nocolor_command="exec &> >(sed -r \"s/\x1B\[([0-9]{1,2}(;[0-9]{1,2})?)?[m|K]//g;s/\x1B]8;;(.*?)\x07(.*?)\x1B]8;;\x07/\2/g\")"
-[ -t 1 ] && BAI_STDOUT_TTY=true || BAI_STDOUT_TTY=false
-case "${BAI_COLOR:-auto}" in
-  auto) [ ! -t 1 ] && eval "$nocolor_command";;
-  always):;;
-  never) eval "$nocolor_command";;
-  *) exec echo -e "\e[31mERROR:\e[0m Unknown color options: $BAI_COLOR" >&2;;
-esac
+if $BAI_BENCHMARK_ENABLED;then
+  c0='' c4='' c31='' c32='' c33='' c34='' c35='' c36='' c237='' h25='' l25='' ek=''
+  BAI_STDOUT_TTY=false
+else
+  [ -t 1 ] && BAI_STDOUT_TTY=true || BAI_STDOUT_TTY=false
+  case "${BAI_COLOR:-auto}" in
+    auto) [ ! -t 1 ] && eval "$nocolor_command";;
+    always):;;
+    never) eval "$nocolor_command";;
+    *) exec echo -e "\e[31mERROR:\e[0m Unknown color options: $BAI_COLOR" >&2;;
+  esac
+fi
 
 ########################################################################
 # 图标
@@ -1412,7 +1484,7 @@ function bye {
 
 # 退出准备
 trap 'trap=true bye' SIGINT
-trap 'printf "\e[1A";bye' EXIT
+trap 'bai_benchmark_finish "$?"; $BAI_BENCHMARK_ENABLED || printf "\e[1A";bye' EXIT
 
 ########################################################################
 
@@ -2560,6 +2632,7 @@ function bai_wait_render {
 }
 
 function Wait-Task {
+  $BAI_BENCHMARK_ENABLED && return 0
   local ARG1="$1"
   local ARG2="$2"
   local frame=0
@@ -2963,7 +3036,36 @@ function bai_api_selfcheck {
 #       1* 基础 URL
 #       2* API 认证
 #       3* 请求体
+function bai_benchmark_emit_response {
+  local __mode="${BAI_BENCHMARK_MODE:-stream}"
+  local __chunks="${BAI_BENCHMARK_CHUNKS:-200}"
+  [[ "$__chunks" =~ ^[0-9]+$ ]] && ((__chunks>0)) || __chunks=200
+  printf '' > "${BAI_TEMP_FILES["http_response_headers"]}" 2>/dev/null
+  printf '' > "${BAI_TEMP_FILES["http_response_error"]}" 2>/dev/null
+  if [[ "$__mode" == "nonstream" ]];then
+    local __content="" __i __chunk
+    for ((__i=1; __i<=__chunks; __i++));do
+      printf -v __chunk 'bench %04d 测试文本 sample ' "$__i"
+      __content+="$__chunk"
+    done
+    printf '{"id":"bai-benchmark","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"%s"},"finish_reason":"stop"}]}\n' "$__content"
+  else
+    printf 'data: {"id":"bai-benchmark","choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}\n'
+    local __i
+    for ((__i=1; __i<=__chunks; __i++));do
+      printf 'data: {"id":"bai-benchmark","choices":[{"index":0,"delta":{"content":"bench %04d 测试文本 sample "}}]}\n' "$__i"
+    done
+    printf 'data: {"id":"bai-benchmark","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n'
+    printf 'data: [DONE]\n'
+  fi
+  return 0
+}
+
 function Get-Assistant-Return {
+  if $BAI_BENCHMARK_ENABLED;then
+    bai_benchmark_emit_response
+    return $?
+  fi
   # -N: 关闭 curl 输出缓冲，SSE 分片逐行到达（否则小于缓冲区的流会被整体延迟，打断也不及时）
   local __api_url __api_body
   __api_url="$(bai_api_endpoint)"
@@ -4532,6 +4634,9 @@ function Render-MDtable {
   gawk '
     BEGIN {
         if (w == "") {
+            w = ENVIRON["BAI_TERM_WIDTH"] + 0
+        }
+        if (w < 20) {
             cmd = "stty size -F /dev/tty 2>/dev/null"
             if ((cmd | getline out) > 0) {
                 split(out, a, " ")
@@ -8997,6 +9102,7 @@ bai_project_address=https://github.com/hornleaf/bai
 # 简单检查依赖命令
 NOT_FOUND=()
 for i in sed jq curl cat grep file;do
+  $BAI_BENCHMARK_ENABLED && [[ "$i" == "curl" || "$i" == "file" ]] && continue
   command -v $i &>/dev/null || NOT_FOUND+=($i)
 done
 ((${#NOT_FOUND[@]})) && exmsg "${ L10n-zh-Hans "set_temp_file_messages.missing_commands 缺失命令 %s" "${NOT_FOUND[*]}"; }"
@@ -10532,8 +10638,71 @@ function get.env.config {
   fi
 }
 
+# Benchmark 模式隔离：不使用 API、工具、技能、会话、用户配置与可选外部扩展
+# 用法: bai_benchmark_isolate
+function bai_benchmark_isolate {
+  $BAI_BENCHMARK_ENABLED || return 0
+  local __bmode="${BAI_BENCHMARK_MODE:-stream}"
+  case "$__bmode" in
+    stream|nonstream) BAI_BENCHMARK_MODE="$__bmode" ;;
+    *) BAI_BENCHMARK_MODE=stream ;;
+  esac
+  local __bchunks="${BAI_BENCHMARK_CHUNKS:-200}"
+  [[ "$__bchunks" =~ ^[0-9]+$ ]] && ((__bchunks>0)) || __bchunks=200
+  BAI_BENCHMARK_CHUNKS="$__bchunks"
+
+  # 阻断用户配置、技能、MCP、工具、系统提示、会话与历史
+  NOEXEC_RCFILE=true
+  BAI_RC_FILE=""            BAI_ENV_FILE=""
+  BAI_SYSTEM_FILE=""        BAI_HISTFILE="/dev/null"   HISTFILE="/dev/null"
+  BAI_CALLING_FILE=""       BAI_BUILTIN_TOOLS=false
+  BAI_MCP_CONFIG=""         BAI_DISABLE_TOOLS=""
+  BAI_SKILLS=false          BAI_SESSION_RESUME=""
+  BAI_SESSION_CONTINUE=""   BAI_SESSION_AUTOSAVE=false
+  BAI_PRINT_WELCOME=false   BAI_LLAMACPP_LAUNCH=false
+  BAI_LIMIT_TOOLS=false     BAI_LIMIT_TURNS=false
+  BAI_USERNAME=""           BAI_USERGENDER=""          BAI_USERAGE=""   BAI_TITLE=""
+  LF=false
+  bai_project_address=""
+  BAI_LATEX_MODE=unicode    BAI_LATEX_RENDER=false
+  BAI_API_STYLE=chat        BAI_STREAM_SAFE=false
+  BAI_INTERACT_COMPLE=false BAI_CONTEXT_FROM_API=false
+  BAI_INCLUDE_USAGE=false   BAI_TOOL_PARALLEL=0
+  BAI_PERMISSION_MODE=full
+  BAI_COMPLETION_SCOPE=bang-only
+  BAI_TERM_WIDTH=120        BAI_TEMP_FILES=()
+  exec {BAI_BENCHMARK_OUT_FD}>&1
+  exec >/dev/null 2>/dev/null
+  DEBUG_MODE=false          DEBUG=false
+  USE_TOOLS=false
+  BAI_SHOW_MODELS=false
+
+  # 不使用任何可选外部渲染/选择/动画依赖
+  __has_extend_yazi=false __has_extend_fzf=false __has_extend_bat=false
+  __has_extend_gum=false __has_extend_fastfetch=false __has_extend_catimg=false
+  __has_extend_chafa=false
+  BAI_DISABLE_EXTEND=""
+
+  # 合成响应仅用于驱动内部解析/渲染，不访问网络
+  OPENAI_API_KEY="benchmark"
+  OPENAI_BASE_URL="http://127.0.0.1:9/v1"
+  API_AUTH="Authorization: Bearer benchmark"
+  OPENAI_API_MODEL="benchmark-model"
+  : "${BAI_MODEL_DISPLAY:="benchmark-model"}"
+  OPENAI_ENABLE_STREAM=$([[ "${BAI_BENCHMARK_MODE:-stream}" == "stream" ]] && echo true || echo false)
+  OPENAI_ENABLE_THINKING="disable"
+  OPENAI_ENABLE_SEARCH="disable"
+  OPENAI_REASONING_EFFORT="default"
+  OPENAI_INCLUDE_USAGE=false
+  OPENAI_SYSTEM_PROMPT=""
+  if [[ -z "${OPENAI_USER_PROMPT:-}" ]];then
+    OPENAI_USER_PROMPT="benchmark"
+  fi
+}
+bai_benchmark_isolate
+
 # 检查标准输入
-if ! [ -t 0 ];then
+if ! $BAI_BENCHMARK_ENABLED && ! [ -t 0 ];then
   STDIN_INPUT="$(cat)"
   ! (echo "$STDIN_INPUT" | Check-File-Type) && exmsg "${ L10n-zh-Hans "set_temp_file_messages.invalid_file_type 非法的文件类型"; }"
   STDIN=true
@@ -10541,8 +10710,10 @@ else
   STDIN=false
 fi
 
-$NOEXEC_RCFILE || get.env.config "$BAI_RC_FILE"
-                  get.env.config "$BAI_ENV_FILE"
+if ! $BAI_BENCHMARK_ENABLED;then
+  $NOEXEC_RCFILE || get.env.config "$BAI_RC_FILE"
+                    get.env.config "$BAI_ENV_FILE"
+fi
 
 if [[ "$BAI_DISABLE_EXTEND" ]];then
   if [[ "$BAI_DISABLE_EXTEND" =~ ^[a-zA-Z0-9_]+($|,([a-zA-Z0-9_]+,)*[a-zA-Z0-9_]+)?$ ]];then
@@ -10569,7 +10740,7 @@ if [[ "$BAI_SYSTEM_FILE" ]];then
 fi
 
 # 技能：先扫描（内置工具注册与系统提示都要用）
-bai_skill_scan
+$BAI_BENCHMARK_ENABLED || bai_skill_scan
 
 # 直接启用内置工具：没有 -c 工具文件时，用一份仅含注释的占位文件开启 Function Calling，
 # 随后 bai_register_builtin_tools 会把 send_image / run_command 追加进它的副本
@@ -10578,7 +10749,7 @@ if bai_skills_enabled && (( ${#__bai_skill_names[@]} )) && [ "${BAI_SKILLS_TOOL:
   __bai_skill_autoseed=true
 fi
 __bai_builtin_seed=""
-if [[ "${BAI_BUILTIN_TOOLS:-false}" == "true" || "$__bai_skill_autoseed" == "true" ]] && [ -z "${BAI_CALLING_FILE:-}" ];then
+if ! $BAI_BENCHMARK_ENABLED && [[ "${BAI_BUILTIN_TOOLS:-false}" == "true" || "$__bai_skill_autoseed" == "true" ]] && [ -z "${BAI_CALLING_FILE:-}" ];then
   __bai_builtin_seed="${TMPDIR:-/tmp}/bai-builtin-tools-$$/builtin-seed.jsonl"
   if mkdir -p "${__bai_builtin_seed%/*}" 2>/dev/null &&
      printf '%s\n' '// bai builtin tools' > "$__bai_builtin_seed" 2>/dev/null;then
@@ -10588,11 +10759,14 @@ if [[ "${BAI_BUILTIN_TOOLS:-false}" == "true" || "$__bai_skill_autoseed" == "tru
   fi
 fi
 
-# MCP：启动 stdio server 并合并工具（需在工具文件校验之前）
-bai_mcp_setup
+# MCP / 内置工具 / 自定义工具文件：Benchmark 模式完全不加载
+if ! $BAI_BENCHMARK_ENABLED;then
+  # MCP：启动 stdio server 并合并工具（需在工具文件校验之前）
+  bai_mcp_setup
 
-# 内置工具（send_image / run_command）：让助手能看图和执行命令
-bai_register_builtin_tools
+  # 内置工具（send_image / run_command）：让助手能看图和执行命令
+  bai_register_builtin_tools
+fi
 # --builtin-tools 只是"借"一份工具文件：若最终没有任何可用工具（开关关闭或 -nt 全禁用），
 # 应当安静地退回无工具模式，而不是像显式 -c 那样报"禁用了所有的函数工具"
 if [ -n "$__bai_builtin_seed" ] && [ -n "${BAI_CALLING_FILE:-}" ] && [ -f "$BAI_CALLING_FILE" ];then
@@ -10611,7 +10785,7 @@ fi
 # 接口风格前置校验：未实现的风格直接退出，避免发出错误请求
 bai_api_require_supported || exit 1
 
-if [[ "$BAI_CALLING_FILE" ]];then
+if ! $BAI_BENCHMARK_ENABLED && [[ "$BAI_CALLING_FILE" ]];then
   [ -d "$BAI_CALLING_FILE" ] && exmsg "$c33[GET TOOLS FILE]:$c0 $BAI_CALLING_FILE: ${ L10n-zh-Hans "option.callfile.is_directory 是一个目录"; }"
   [ -f "$BAI_CALLING_FILE" ] || exmsg "$c33[GET TOOLS FILE]:$c0 ${ L10n-zh-Hans "option.callfile.file_not_exist 找不到文件: %s" "$BAI_CALLING_FILE"; }"
   Limit-FileSize "$BAI_CALLING_FILE" 100,102400
@@ -11599,9 +11773,124 @@ $INTERACT_MODE && $BAI_PRINT_WELCOME && {
 # MCP 加载提示延后到欢迎信息之后输出
 [ -n "${BAI_MCP_STARTUP_NOTICE:-}" ] && msg "$BAI_MCP_STARTUP_NOTICE"
 
+# Benchmark 驱动：运行 10 轮完整子进程测试并取平均
+# 用法: bai_benchmark_driver [脚本参数...]
+function bai_benchmark_driver {
+  local rounds="${BAI_BENCHMARK_ROUNDS:-10}"
+  [[ "$rounds" =~ ^[0-9]+$ ]] && ((rounds>0)) || rounds=10
+  local __shell_bin="${BASH:-bash}"
+  local __fd="${BAI_BENCHMARK_OUT_FD:-1}"
+  local __i __out __rc __anyfail=0 __line __name __us __avg_x100 __total_avg_x100
+  local -A __sum_us=() __count=()
+  local -a __names=()
+  local __total_sum_us=0 __mode="" __chunks="" __shell="" __version=""
+
+  for ((__i=0; __i<rounds; __i++));do
+    __out="$( ( export BAI_BENCHMARK_CHILD=1; "$__shell_bin" "$0" "$@" 2>/dev/null ) )"
+    __rc=$?
+    ((__rc)) && __anyfail=1
+    while IFS= read -r __line;do
+      if [[ "$__line" =~ ^BAI_BENCHMARK_ITEM[[:space:]]+name=([^[:space:]]+)[[:space:]]+elapsed_us=([0-9]+)$ ]];then
+        __name="${BASH_REMATCH[1]}"; __us="${BASH_REMATCH[2]}"
+        if [[ -z "${__count[$__name]:-}" ]];then
+          __names+=("$__name"); __sum_us["$__name"]=0; __count["$__name"]=0
+        fi
+        __sum_us["$__name"]=$(( __sum_us[$__name] + __us ))
+        __count["$__name"]=$(( __count[$__name] + 1 ))
+      elif [[ "$__line" =~ ^BAI_BENCHMARK_RESULT[[:space:]]+mode=([^[:space:]]+)[[:space:]]+chunks=([^[:space:]]+)[[:space:]]+elapsed_us=([0-9]+)[[:space:]]+exit_code=([0-9]+)[[:space:]]+shell=(.*)[[:space:]]+version=(.*)$ ]];then
+        __mode="${BASH_REMATCH[1]}"; __chunks="${BASH_REMATCH[2]}"
+        __total_sum_us=$(( __total_sum_us + BASH_REMATCH[3] ))
+        __shell="${BASH_REMATCH[5]}"; __version="${BASH_REMATCH[6]}"
+      fi
+    done <<< "$__out"
+  done
+  trap - EXIT
+
+  if (( ${#__names[@]} == 0 ));then
+    printf 'BAI_BENCHMARK_RESULT mode=%s chunks=%s elapsed_ms=0.00 avg_ms=0.00 rounds=%s exit_code=1 shell=%s version=%s\n' \
+      "${__mode:-${BAI_BENCHMARK_MODE:-stream}}" "${__chunks:-${BAI_BENCHMARK_CHUNKS:-200}}" "$rounds" "${__shell:-${BASH##*/}}" "${__version:-${BASH_VERSION:-unknown}}" >&"$__fd"
+    return 1
+  fi
+
+  __total_avg_x100=$(( (__total_sum_us / rounds) / 10 ))
+  if [[ "${BAI_BENCHMARK_VALUE:-1}" == "2" ]];then
+    {
+      printf '| 测试项 | 轮数 | 平均耗时(ms) |\n| --- | ---: | ---: |\n'
+      for __name in "${__names[@]}";do
+        __avg_x100=$(( (__sum_us[$__name] / rounds) / 10 ))
+        printf '| %s | %s | %d.%02d |\n' "$__name" "${__count[$__name]:-$rounds}" $(( __avg_x100 / 100 )) $(( __avg_x100 % 100 ))
+      done
+    } | Render-MDtable >&"$__fd"
+  else
+    for __name in "${__names[@]}";do
+      __avg_x100=$(( (__sum_us[$__name] / rounds) / 10 ))
+      printf 'BAI_BENCHMARK_ITEM name=%s elapsed_ms=%d.%02d avg_ms=%d.%02d rounds=%s\n' \
+        "$__name" $(( __avg_x100 / 100 )) $(( __avg_x100 % 100 )) $(( __avg_x100 / 100 )) $(( __avg_x100 % 100 )) "${__count[$__name]:-$rounds}" >&"$__fd"
+    done
+  fi
+  printf 'BAI_BENCHMARK_RESULT mode=%s chunks=%s elapsed_ms=%d.%02d avg_ms=%d.%02d rounds=%s exit_code=%s shell=%s version=%s\n' \
+    "${__mode:-${BAI_BENCHMARK_MODE:-stream}}" "${__chunks:-${BAI_BENCHMARK_CHUNKS:-200}}" \
+    $(( __total_avg_x100 / 100 )) $(( __total_avg_x100 % 100 )) $(( __total_avg_x100 / 100 )) $(( __total_avg_x100 % 100 )) \
+    "$rounds" "$__anyfail" "${__shell:-${BASH##*/}}" "${__version:-${BASH_VERSION:-unknown}}" >&"$__fd"
+  return "$__anyfail"
+}
+
+# Benchmark 测试项：纯 Bash 内部函数基准（不访问 API/工具/技能）
+function bai_benchmark_run_suite {
+  $BAI_BENCHMARK_ENABLED || return 0
+  bai_bench_now_us
+  local __s="${BAI_BENCHMARK_START//[!0-9]/}" __start_us
+  __start_us=$(( 10#${__s:-0} ))
+  BAI_BENCH_ITEM_NAMES+=("startup"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __start_us ))")
+
+  local __t0 __i __v __raw __json __tmp
+  local -A __stream_tc_id=() __stream_tc_name=() __stream_tc_args=()
+  local -a __stream_tc_order=()
+
+  bai_bench_now_us; __t0=$__bai_bench_now_us
+  for ((__i=0; __i<300; __i++));do
+    __v="${ L10n-zh-Hans "message.login.msg_1 BAI 对话脚本 | 项目地址: <${c4}${c34}%s${c0}>\n" "https://example.invalid"; }"
+  done
+  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("l10n"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))")
+
+  __json='{"choices":[{"delta":{"content":"benchmark 测试文本 sample"}}]}'
+  bai_bench_now_us; __t0=$__bai_bench_now_us
+  for ((__i=0; __i<300; __i++));do
+    bai_stream_delta_text "$__json" content
+  done
+  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("stream_delta"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))")
+
+  __raw='benchmark\n测试\t文本\"quoted\"\/slash'
+  bai_bench_now_us; __t0=$__bai_bench_now_us
+  for ((__i=0; __i<300; __i++));do
+    bai_json_unescape "$__raw" __tmp
+  done
+  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("json_unescape"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))")
+
+  __json='{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_bench","function":{"name":"echo_first","arguments":"{}"}}]}}]}'
+  bai_bench_now_us; __t0=$__bai_bench_now_us
+  for ((__i=0; __i<150; __i++));do
+    __stream_tc_id=(); __stream_tc_name=(); __stream_tc_args=(); __stream_tc_order=()
+    bai_accumulate_tool_call_delta "$__json"
+  done
+  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("tool_delta"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))")
+
+  bai_bench_now_us
+  BAI_BENCHMARK_TURN_START="$__bai_bench_now_us"
+}
+
 # 限制用户对话轮次
 __max_turns=32
 __turns="${BAI_SESSION_RESUME_TURNS:-0}"
+
+# Benchmark：驱动进程跑 10 轮取平均；子进程跑内部测试项
+if $BAI_BENCHMARK_ENABLED;then
+  if [[ -z "${BAI_BENCHMARK_CHILD:-}" ]];then
+    bai_benchmark_driver "$@"
+    exit $?
+  fi
+  bai_benchmark_run_suite
+fi
 
 while true;do
 
