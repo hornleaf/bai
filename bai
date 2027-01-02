@@ -9766,7 +9766,7 @@ $(printf "      ${c33}%-32b${c0}%-4b\n" "${HELP_STYLE_OPTION[@]}")
         'catimg'                         "$(command -v catimg &>/dev/null && echo "[Installed]"          || echo "[Unknown]")"
       )
       echo "BAI ${status_version[-1]}"
-      echo "Copyright © 2026 HornLeaf"
+      echo "Copyright © 2027 HornLeaf"
       echo "Thanks to DeepSeek AI for development support."
       echo
       printf "Project Type:      %s\nModification time: %s\nSize:              %s\nNumber of lines:   %s\n" "$VERSION_PROJECTTYPE" "${status_version[0]}" "${status_version[1]}" "${status_version[2]}"
