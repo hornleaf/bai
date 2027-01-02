@@ -9735,7 +9735,7 @@ $(printf "      ${c33}%-32b${c0}%-4b\n" "${HELP_STYLE_OPTION[@]}")
         "$(date -d @$(stat -c%Y $BASH_SOURCE 2>/dev/null || echo 0) +'%Y-%m-%d %H:%M:%S')"
         "$(Get-Data-Size $(wc --bytes $BASH_SOURCE 2>/dev/null))"
         "$(wc -l $BASH_SOURCE | cut -d ' ' -f1)"
-        "6.7.3-alpha"
+        "7.0.0-rc1"
       )
       VERSION_PROJECTTYPE="$((file -b $BASH_SOURCE | cut -d, -f1) 2>/dev/null || echo "[Unknown]")"
       VERSION=(
