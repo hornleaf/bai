@@ -30,11 +30,104 @@ BAI_BENCHMARK_VALUE="${BAI_BENCHMARK:-}"
 BAI_BENCHMARK_START="${EPOCHREALTIME:-}"
 BAI_BENCH_ITEM_NAMES=()
 BAI_BENCH_ITEM_MS=()
+BAI_BENCH_ITEM_OPS=()
 
 # 读取当前微秒时间（纯 Bash，EPOCHREALTIME）
 function bai_bench_now_us {
   local __t="${EPOCHREALTIME//[!0-9]/}"
   __bai_bench_now_us=$(( 10#$__t ))
+}
+
+# 纯 Bash 整数平方根
+function bai_bench_isqrt {
+  local __x="$1" __g __ng
+  if (( __x <= 0 ));then __bai_isqrt=0; return 0; fi
+  __g=$(( __x > 1 ? __x / 2 : 1 ))
+  while :;do
+    __ng=$(( (__g + __x / __g) / 2 ))
+    (( __ng >= __g )) && break
+    __g=$__ng
+  done
+  __bai_isqrt=$__g
+}
+
+# 纯 Bash 分布统计：$1 为空格分隔的微秒样本
+# 输出全局：__bai_stat_min_us / max / median / p95 / stddev（总体标准差，除以 n）
+function bai_bench_dist_stats {
+  local __samples="$1" __n=0 __i __j __t __x __sum=0 __mean __d __sumsq=0 __var __std
+  local -a __arr=()
+  for __x in $__samples;do __arr[__n]="$__x"; __n=$((__n+1)); __sum=$((__sum + __x)); done
+  if (( __n == 0 ));then
+    __bai_stat_min_us=0; __bai_stat_max_us=0; __bai_stat_median_us=0
+    __bai_stat_p95_us=0; __bai_stat_stddev_us=0
+    return 0
+  fi
+  for ((__i=1; __i<__n; __i++));do
+    __t="${__arr[__i]}"; __j=$((__i-1))
+    while (( __j >= 0 )) && (( __arr[__j] > __t ));do
+      __arr[$((__j+1))]="${__arr[__j]}"; __j=$((__j-1))
+    done
+    __arr[$((__j+1))]="$__t"
+  done
+  __bai_stat_min_us="${__arr[0]}"
+  __bai_stat_max_us="${__arr[$((__n-1))]}"
+  if (( __n % 2 ));then
+    __bai_stat_median_us="${__arr[$((__n/2))]}"
+  else
+    __bai_stat_median_us=$(( ("${__arr[$((__n/2-1))]}" + "${__arr[$((__n/2))]}") / 2 ))
+  fi
+  local __pidx=$(( (95 * __n + 99) / 100 - 1 ))
+  (( __pidx < 0 )) && __pidx=0
+  (( __pidx >= __n )) && __pidx=$((__n-1))
+  __bai_stat_p95_us="${__arr[$__pidx]}"
+  __mean=$(( __sum / __n ))
+  for ((__i=0; __i<__n; __i++));do
+    __d=$(( __arr[__i] - __mean ))
+    __sumsq=$(( __sumsq + __d * __d ))
+  done
+  __var=$(( __sumsq / __n ))
+  bai_bench_isqrt "$__var"
+  __bai_stat_stddev_us="$__bai_isqrt"
+}
+
+# Benchmark 内存采样（Linux /proc；纯 Bash，无外部进程）
+BAI_BENCH_MEM_RSS_KB=0
+BAI_BENCH_MEM_RSS_PEAK_KB=0
+BAI_BENCH_MEM_PSS_KB=0
+BAI_BENCH_MEM_PSS_PEAK_KB=0
+BAI_BENCH_MEM_USS_KB=0
+BAI_BENCH_MEM_SHARED_KB=0
+BAI_BENCH_MEM_OK=false
+function bai_bench_mem_sample {
+  local __line __priv __shared
+  if [[ -r /proc/self/status ]];then
+    while IFS= read -r __line;do
+      if [[ "$__line" =~ ^VmRSS:[[:space:]]+([0-9]+) ]];then
+        BAI_BENCH_MEM_RSS_KB="${BASH_REMATCH[1]}"
+      elif [[ "$__line" =~ ^VmHWM:[[:space:]]+([0-9]+) ]];then
+        BAI_BENCH_MEM_RSS_PEAK_KB="${BASH_REMATCH[1]}"
+      fi
+    done < /proc/self/status
+    BAI_BENCH_MEM_OK=true
+  fi
+  if [[ -r /proc/self/smaps_rollup ]];then
+    __priv=0; __shared=0
+    while IFS= read -r __line;do
+      if [[ "$__line" =~ ^Pss:[[:space:]]+([0-9]+) ]];then
+        BAI_BENCH_MEM_PSS_KB="${BASH_REMATCH[1]}"
+      elif [[ "$__line" =~ ^Private_(Clean|Dirty):[[:space:]]+([0-9]+) ]];then
+        __priv=$(( __priv + BASH_REMATCH[2] ))
+      elif [[ "$__line" =~ ^Shared_(Clean|Dirty):[[:space:]]+([0-9]+) ]];then
+        __shared=$(( __shared + BASH_REMATCH[2] ))
+      fi
+    done < /proc/self/smaps_rollup
+    BAI_BENCH_MEM_USS_KB="$__priv"
+    BAI_BENCH_MEM_SHARED_KB="$__shared"
+    if (( BAI_BENCH_MEM_PSS_KB > BAI_BENCH_MEM_PSS_PEAK_KB ));then
+      BAI_BENCH_MEM_PSS_PEAK_KB="$BAI_BENCH_MEM_PSS_KB"
+    fi
+    BAI_BENCH_MEM_OK=true
+  fi
 }
 
 # Benchmark 结果汇总（EXIT trap 调用；不使用任何外部命令）
@@ -53,15 +146,24 @@ function bai_benchmark_finish {
     local __turn_us=$(( __bai_bench_now_us - BAI_BENCHMARK_TURN_START ))
     BAI_BENCH_ITEM_NAMES+=("render_pipeline_${BAI_BENCHMARK_MODE:-stream}")
     BAI_BENCH_ITEM_MS+=("$__turn_us")
+    BAI_BENCH_ITEM_OPS+=("${BAI_BENCHMARK_CHUNKS:-200}")
     unset BAI_BENCHMARK_TURN_START
+  fi
+  bai_bench_mem_sample
+  local __rss_peak="$BAI_BENCH_MEM_RSS_PEAK_KB" __rss="$BAI_BENCH_MEM_RSS_KB"
+  local __pss_peak="$BAI_BENCH_MEM_PSS_PEAK_KB" __pss="$BAI_BENCH_MEM_PSS_KB"
+  local __uss="$BAI_BENCH_MEM_USS_KB" __shared="$BAI_BENCH_MEM_SHARED_KB"
+  if ! $BAI_BENCH_MEM_OK;then
+    __rss_peak=na; __rss=na; __pss_peak=na; __pss=na; __uss=na; __shared=na
   fi
   local __fd="${BAI_BENCHMARK_OUT_FD:-1}"
   local __shell="${BASH##*/}" __version="${BASH_VERSION:-unknown}" __i
   for ((__i=0; __i<${#BAI_BENCH_ITEM_NAMES[@]}; __i++));do
-    printf 'BAI_BENCHMARK_ITEM name=%s elapsed_us=%s\n' "${BAI_BENCH_ITEM_NAMES[__i]}" "${BAI_BENCH_ITEM_MS[__i]}" >&"$__fd"
+    printf 'BAI_BENCHMARK_ITEM name=%s elapsed_us=%s ops=%s\n' "${BAI_BENCH_ITEM_NAMES[__i]}" "${BAI_BENCH_ITEM_MS[__i]}" "${BAI_BENCH_ITEM_OPS[__i]:-0}" >&"$__fd"
   done
-  printf 'BAI_BENCHMARK_RESULT mode=%s chunks=%s elapsed_us=%s exit_code=%s shell=%s version=%s\n' \
-    "${BAI_BENCHMARK_MODE:-stream}" "${BAI_BENCHMARK_CHUNKS:-200}" "$__us" "$__rc" "$__shell" "$__version" >&"$__fd"
+  printf 'BAI_BENCHMARK_RESULT mode=%s chunks=%s elapsed_us=%s exit_code=%s rss_peak_kb=%s rss_kb=%s pss_peak_kb=%s pss_kb=%s uss_kb=%s shared_kb=%s shell=%s version=%s\n' \
+    "${BAI_BENCHMARK_MODE:-stream}" "${BAI_BENCHMARK_CHUNKS:-200}" "$__us" "$__rc" \
+    "$__rss_peak" "$__rss" "$__pss_peak" "$__pss" "$__uss" "$__shared" "$__shell" "$__version" >&"$__fd"
   return "$__rc"
 }
 if $BAI_BENCHMARK_ENABLED;then
@@ -9540,7 +9642,7 @@ $(printf "      ${c33}%-32b${c0}%-4b\n" "${HELP_STYLE_OPTION[@]}")
   │ ${c237}06${c0} │     ${c34}\"depend\"${c0}: ${c32}\"rg:ripgrep,xargs:findutils\"${c0},   ${c237}// 依赖的外部命令, 可选, 可指定多个${c0} │
   │ ${c237}--${c0} │                                               ${c237}// 格式: 命令1:包名1,命令2...${c0}       │
   │ ${c237}07${c0} │     ${c34}\"description\"${c0}: ${c32}\"这是一段函数描述\"${c0},    ${c237}// 函数描述${c0}                             │
-  │ ${c237}08${c0} │     ${c34}\"function\"${c0}: ${c32}\"cmd \\\"\\$@\\\"\"${c0},        ${c237}// Bash Shell 函数体${c0}                        │
+  │ ${c237}08${c0} │     ${c34}\"function\"${c0}: ${c32}\"cmd \\\"\\$@\\\"\"${c0},        ${c237}// Bash Shell 函数体${c0}                   │
   │ ${c237}09${c0} │     ${c34}\"arg_alias\"${c0}: {   ${c237}// 参数别名表, 可选, 将 JSON key 映射为命令行选项${c0}            │
   │ ${c237}10${c0} │         ${c34}\"arg1\"${c0}: ${c32}\"--arg1\"${c0},   ${c237}// 普通带值: --arg1 <value>${c0}                           │
   │ ${c237}11${c0} │         ${c34}\"flag\"${c0}: ${c32}\"--flag!\"${c0},  ${c237}// 开关: 仅值为 true 时追加 --flag${c0}                    │
@@ -10670,7 +10772,7 @@ function bai_benchmark_isolate {
   BAI_INCLUDE_USAGE=false   BAI_TOOL_PARALLEL=0
   BAI_PERMISSION_MODE=full
   BAI_COMPLETION_SCOPE=bang-only
-  BAI_TERM_WIDTH=120        BAI_TEMP_FILES=()
+  BAI_TERM_WIDTH=160        BAI_TEMP_FILES=()
   exec {BAI_BENCHMARK_OUT_FD}>&1
   exec >/dev/null 2>/dev/null
   DEBUG_MODE=false          DEBUG=false
@@ -11775,63 +11877,169 @@ $INTERACT_MODE && $BAI_PRINT_WELCOME && {
 
 # Benchmark 驱动：运行 10 轮完整子进程测试并取平均
 # 用法: bai_benchmark_driver [脚本参数...]
+# 计算合成响应单个分片的字节数（局部 C locale，不影响后续表格宽度计算）
+function bai_bench_chunk_bytes {
+  local LC_ALL=C __s
+  printf -v __s 'bench %04d 测试文本 sample ' 1
+  __bai_chunk_bytes=${#__s}
+}
+
 function bai_benchmark_driver {
   local rounds="${BAI_BENCHMARK_ROUNDS:-10}"
   [[ "$rounds" =~ ^[0-9]+$ ]] && ((rounds>0)) || rounds=10
   local __shell_bin="${BASH:-bash}"
   local __fd="${BAI_BENCHMARK_OUT_FD:-1}"
-  local __i __out __rc __anyfail=0 __line __name __us __avg_x100 __total_avg_x100
-  local -A __sum_us=() __count=()
+  local __i __out __rc __anyfail=0 __line __name __us __ops_v __avg_us __opv
+  local -A __sum_us=() __count=() __samples=() __ops=()
   local -a __names=()
-  local __total_sum_us=0 __mode="" __chunks="" __shell="" __version=""
+  local __total_sum_us=0 __total_samples="" __mode="" __chunks="" __shell="" __version=""
+  local -a __mem_keys=(rss_peak_kb rss_kb pss_peak_kb pss_kb uss_kb shared_kb)
+  local -A __mem_sum=() __mem_na=() __mem_val=()
+  local __k __v
+  for __k in "${__mem_keys[@]}";do __mem_sum["$__k"]=0; __mem_na["$__k"]=0; done
 
   for ((__i=0; __i<rounds; __i++));do
     __out="$( ( export BAI_BENCHMARK_CHILD=1; "$__shell_bin" "$0" "$@" 2>/dev/null ) )"
     __rc=$?
     ((__rc)) && __anyfail=1
     while IFS= read -r __line;do
-      if [[ "$__line" =~ ^BAI_BENCHMARK_ITEM[[:space:]]+name=([^[:space:]]+)[[:space:]]+elapsed_us=([0-9]+)$ ]];then
-        __name="${BASH_REMATCH[1]}"; __us="${BASH_REMATCH[2]}"
+      if [[ "$__line" =~ ^BAI_BENCHMARK_ITEM[[:space:]]+name=([^[:space:]]+)[[:space:]]+elapsed_us=([0-9]+)[[:space:]]+ops=([0-9]+)$ ]];then
+        __name="${BASH_REMATCH[1]}"; __us="${BASH_REMATCH[2]}"; __ops_v="${BASH_REMATCH[3]}"
         if [[ -z "${__count[$__name]:-}" ]];then
-          __names+=("$__name"); __sum_us["$__name"]=0; __count["$__name"]=0
+          __names+=("$__name"); __sum_us["$__name"]=0; __count["$__name"]=0; __samples["$__name"]=""
         fi
         __sum_us["$__name"]=$(( __sum_us[$__name] + __us ))
         __count["$__name"]=$(( __count[$__name] + 1 ))
-      elif [[ "$__line" =~ ^BAI_BENCHMARK_RESULT[[:space:]]+mode=([^[:space:]]+)[[:space:]]+chunks=([^[:space:]]+)[[:space:]]+elapsed_us=([0-9]+)[[:space:]]+exit_code=([0-9]+)[[:space:]]+shell=(.*)[[:space:]]+version=(.*)$ ]];then
-        __mode="${BASH_REMATCH[1]}"; __chunks="${BASH_REMATCH[2]}"
-        __total_sum_us=$(( __total_sum_us + BASH_REMATCH[3] ))
-        __shell="${BASH_REMATCH[5]}"; __version="${BASH_REMATCH[6]}"
+        __samples["$__name"]+=" $__us"
+        __ops["$__name"]="$__ops_v"
+      elif [[ "$__line" =~ ^BAI_BENCHMARK_RESULT[[:space:]]+mode=([^[:space:]]+)[[:space:]]+chunks=([^[:space:]]+)[[:space:]]+elapsed_us=([0-9]+)[[:space:]]+exit_code=([0-9]+)[[:space:]]+rss_peak_kb=([^[:space:]]+)[[:space:]]+rss_kb=([^[:space:]]+)[[:space:]]+pss_peak_kb=([^[:space:]]+)[[:space:]]+pss_kb=([^[:space:]]+)[[:space:]]+uss_kb=([^[:space:]]+)[[:space:]]+shared_kb=([^[:space:]]+)[[:space:]]+shell=(.*)[[:space:]]+version=(.*)$ ]];then
+        local -a __rm=()
+        __rm=("${BASH_REMATCH[@]}")
+        __mode="${__rm[1]}"; __chunks="${__rm[2]}"
+        __total_sum_us=$(( __total_sum_us + __rm[3] ))
+        __total_samples+=" ${__rm[3]}"
+        __shell="${__rm[11]}"; __version="${__rm[12]}"
+        for __k in "${__mem_keys[@]}";do
+          case "$__k" in
+            rss_peak_kb) __v="${__rm[5]}";;
+            rss_kb) __v="${__rm[6]}";;
+            pss_peak_kb) __v="${__rm[7]}";;
+            pss_kb) __v="${__rm[8]}";;
+            uss_kb) __v="${__rm[9]}";;
+            shared_kb) __v="${__rm[10]}";;
+          esac
+          if [[ "$__v" =~ ^[0-9]+$ ]];then
+            __mem_sum["$__k"]=$(( __mem_sum[$__k] + __v ))
+          else
+            __mem_na["$__k"]=1
+          fi
+        done
       fi
     done <<< "$__out"
   done
   trap - EXIT
 
   if (( ${#__names[@]} == 0 ));then
-    printf 'BAI_BENCHMARK_RESULT mode=%s chunks=%s elapsed_ms=0.00 avg_ms=0.00 rounds=%s exit_code=1 shell=%s version=%s\n' \
+    printf 'BAI_BENCHMARK_RESULT mode=%s chunks=%s elapsed_ms=0.00 avg_ms=0.00 min_ms=0.00 max_ms=0.00 median_ms=0.00 p95_ms=0.00 stddev_ms=0.00 chunks_per_s=na bytes_per_s=na rounds=%s exit_code=1 rss_peak_kb=na rss_kb=na pss_peak_kb=na pss_kb=na uss_kb=na shared_kb=na shell=%s version=%s\n' \
       "${__mode:-${BAI_BENCHMARK_MODE:-stream}}" "${__chunks:-${BAI_BENCHMARK_CHUNKS:-200}}" "$rounds" "${__shell:-${BASH##*/}}" "${__version:-${BASH_VERSION:-unknown}}" >&"$__fd"
     return 1
   fi
 
-  __total_avg_x100=$(( (__total_sum_us / rounds) / 10 ))
+  for __k in "${__mem_keys[@]}";do
+    if (( __mem_na["$__k"] ));then __mem_val["$__k"]=na; else __mem_val["$__k"]=$(( __mem_sum["$__k"] / rounds )); fi
+  done
+
+  local -A __avg_x100_map=() __min_x100=() __max_x100=() __median_x100=() __p95_x100=() __std_x100=() __ops_map=()
+  local -a __render_stats
+  bai_bench_chunk_bytes
+  for __name in "${__names[@]}";do
+    local __n="${__count[$__name]:-$rounds}"
+    __avg_us=$(( __sum_us[$__name] / __n ))
+    bai_bench_dist_stats "${__samples[$__name]}"
+    __avg_x100_map["$__name"]=$(( (__avg_us + 5) / 10 ))
+    __min_x100["$__name"]=$(( (__bai_stat_min_us + 5) / 10 ))
+    __max_x100["$__name"]=$(( (__bai_stat_max_us + 5) / 10 ))
+    __median_x100["$__name"]=$(( (__bai_stat_median_us + 5) / 10 ))
+    __p95_x100["$__name"]=$(( (__bai_stat_p95_us + 5) / 10 ))
+    __std_x100["$__name"]=$(( (__bai_stat_stddev_us + 5) / 10 ))
+    __opv="${__ops[$__name]:-0}"
+    if (( __opv > 0 && __avg_us > 0 ));then
+      __ops_map["$__name"]=$(( __opv * 1000000 / __avg_us ))
+    else
+      __ops_map["$__name"]=na
+    fi
+  done
+
+  bai_bench_dist_stats "$__total_samples"
+  local __total_avg_x100=$(( (__total_sum_us / rounds) / 10 ))
+  local __total_min_x100=$(( (__bai_stat_min_us + 5) / 10 ))
+  local __total_max_x100=$(( (__bai_stat_max_us + 5) / 10 ))
+  local __total_median_x100=$(( (__bai_stat_median_us + 5) / 10 ))
+  local __total_p95_x100=$(( (__bai_stat_p95_us + 5) / 10 ))
+  local __total_std_x100=$(( (__bai_stat_stddev_us + 5) / 10 ))
+
+  local __render_name="render_pipeline_${__mode:-stream}"
+  local __chunks_per_s=na __bytes_per_s=na
+  if [[ -n "${__ops[$__render_name]:-}" && "${__ops[$__render_name]:-0}" =~ ^[0-9]+$ ]];then
+    local __render_ops="${__ops[$__render_name]:-0}"
+    local __render_count="${__count[$__render_name]:-1}"
+    local __render_avg_us=$(( __sum_us[$__render_name] / __render_count ))
+    if (( __render_ops > 0 && __render_avg_us > 0 ));then
+      __chunks_per_s=$(( __render_ops * 1000000 / __render_avg_us ))
+      __bytes_per_s=$(( __bai_chunk_bytes * __render_ops * 1000000 / __render_avg_us ))
+    fi
+  fi
+
   if [[ "${BAI_BENCHMARK_VALUE:-1}" == "2" ]];then
     {
-      printf '| 测试项 | 轮数 | 平均耗时(ms) |\n| --- | ---: | ---: |\n'
+      printf '| 测试项 | 轮数 | 平均耗时(ms) | 最小(ms) | 中位数(ms) | P95(ms) | 最大(ms) | 标准差(ms) | 吞吐/s |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n'
       for __name in "${__names[@]}";do
-        __avg_x100=$(( (__sum_us[$__name] / rounds) / 10 ))
-        printf '| %s | %s | %d.%02d |\n' "$__name" "${__count[$__name]:-$rounds}" $(( __avg_x100 / 100 )) $(( __avg_x100 % 100 ))
+        printf '| %s | %s | %d.%02d | %d.%02d | %d.%02d | %d.%02d | %d.%02d | %d.%02d | %s |\n' \
+          "$__name" "${__count[$__name]:-$rounds}" \
+          $(( __avg_x100_map[$__name] / 100 )) $(( __avg_x100_map[$__name] % 100 )) \
+          $(( __min_x100[$__name] / 100 )) $(( __min_x100[$__name] % 100 )) \
+          $(( __median_x100[$__name] / 100 )) $(( __median_x100[$__name] % 100 )) \
+          $(( __p95_x100[$__name] / 100 )) $(( __p95_x100[$__name] % 100 )) \
+          $(( __max_x100[$__name] / 100 )) $(( __max_x100[$__name] % 100 )) \
+          $(( __std_x100[$__name] / 100 )) $(( __std_x100[$__name] % 100 )) \
+          "${__ops_map[$__name]}"
       done
+    } | Render-MDtable >&"$__fd"
+    {
+      printf '| 内存指标 | 平均值 |\n| --- | ---: |\n'
+      printf '| 峰值 RSS (kB) | %s |\n' "${__mem_val[rss_peak_kb]}"
+      printf '| 结束 RSS (kB) | %s |\n' "${__mem_val[rss_kb]}"
+      printf '| 峰值 PSS (kB) | %s |\n' "${__mem_val[pss_peak_kb]}"
+      printf '| 结束 PSS (kB) | %s |\n' "${__mem_val[pss_kb]}"
+      printf '| USS (kB) | %s |\n' "${__mem_val[uss_kb]}"
+      printf '| Shared (kB) | %s |\n' "${__mem_val[shared_kb]}"
     } | Render-MDtable >&"$__fd"
   else
     for __name in "${__names[@]}";do
-      __avg_x100=$(( (__sum_us[$__name] / rounds) / 10 ))
-      printf 'BAI_BENCHMARK_ITEM name=%s elapsed_ms=%d.%02d avg_ms=%d.%02d rounds=%s\n' \
-        "$__name" $(( __avg_x100 / 100 )) $(( __avg_x100 % 100 )) $(( __avg_x100 / 100 )) $(( __avg_x100 % 100 )) "${__count[$__name]:-$rounds}" >&"$__fd"
+      printf 'BAI_BENCHMARK_ITEM name=%s elapsed_ms=%d.%02d avg_ms=%d.%02d min_ms=%d.%02d max_ms=%d.%02d median_ms=%d.%02d p95_ms=%d.%02d stddev_ms=%d.%02d ops_per_s=%s rounds=%s\n' \
+        "$__name" \
+        $(( __avg_x100_map[$__name] / 100 )) $(( __avg_x100_map[$__name] % 100 )) \
+        $(( __avg_x100_map[$__name] / 100 )) $(( __avg_x100_map[$__name] % 100 )) \
+        $(( __min_x100[$__name] / 100 )) $(( __min_x100[$__name] % 100 )) \
+        $(( __max_x100[$__name] / 100 )) $(( __max_x100[$__name] % 100 )) \
+        $(( __median_x100[$__name] / 100 )) $(( __median_x100[$__name] % 100 )) \
+        $(( __p95_x100[$__name] / 100 )) $(( __p95_x100[$__name] % 100 )) \
+        $(( __std_x100[$__name] / 100 )) $(( __std_x100[$__name] % 100 )) \
+        "${__ops_map[$__name]}" "${__count[$__name]:-$rounds}" >&"$__fd"
     done
   fi
-  printf 'BAI_BENCHMARK_RESULT mode=%s chunks=%s elapsed_ms=%d.%02d avg_ms=%d.%02d rounds=%s exit_code=%s shell=%s version=%s\n' \
+
+  printf 'BAI_BENCHMARK_RESULT mode=%s chunks=%s elapsed_ms=%d.%02d avg_ms=%d.%02d min_ms=%d.%02d max_ms=%d.%02d median_ms=%d.%02d p95_ms=%d.%02d stddev_ms=%d.%02d chunks_per_s=%s bytes_per_s=%s rounds=%s exit_code=%s rss_peak_kb=%s rss_kb=%s pss_peak_kb=%s pss_kb=%s uss_kb=%s shared_kb=%s shell=%s version=%s\n' \
     "${__mode:-${BAI_BENCHMARK_MODE:-stream}}" "${__chunks:-${BAI_BENCHMARK_CHUNKS:-200}}" \
     $(( __total_avg_x100 / 100 )) $(( __total_avg_x100 % 100 )) $(( __total_avg_x100 / 100 )) $(( __total_avg_x100 % 100 )) \
-    "$rounds" "$__anyfail" "${__shell:-${BASH##*/}}" "${__version:-${BASH_VERSION:-unknown}}" >&"$__fd"
+    $(( __total_min_x100 / 100 )) $(( __total_min_x100 % 100 )) \
+    $(( __total_max_x100 / 100 )) $(( __total_max_x100 % 100 )) \
+    $(( __total_median_x100 / 100 )) $(( __total_median_x100 % 100 )) \
+    $(( __total_p95_x100 / 100 )) $(( __total_p95_x100 % 100 )) \
+    $(( __total_std_x100 / 100 )) $(( __total_std_x100 % 100 )) \
+    "$__chunks_per_s" "$__bytes_per_s" "$rounds" "$__anyfail" \
+    "${__mem_val[rss_peak_kb]}" "${__mem_val[rss_kb]}" "${__mem_val[pss_peak_kb]}" "${__mem_val[pss_kb]}" "${__mem_val[uss_kb]}" "${__mem_val[shared_kb]}" \
+    "${__shell:-${BASH##*/}}" "${__version:-${BASH_VERSION:-unknown}}" >&"$__fd"
   return "$__anyfail"
 }
 
@@ -11841,8 +12049,9 @@ function bai_benchmark_run_suite {
   bai_bench_now_us
   local __s="${BAI_BENCHMARK_START//[!0-9]/}" __start_us
   __start_us=$(( 10#${__s:-0} ))
-  BAI_BENCH_ITEM_NAMES+=("startup"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __start_us ))")
+  BAI_BENCH_ITEM_NAMES+=("startup"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __start_us ))"); BAI_BENCH_ITEM_OPS+=("0")
 
+  bai_bench_mem_sample
   local __t0 __i __v __raw __json __tmp
   local -A __stream_tc_id=() __stream_tc_name=() __stream_tc_args=()
   local -a __stream_tc_order=()
@@ -11851,21 +12060,21 @@ function bai_benchmark_run_suite {
   for ((__i=0; __i<300; __i++));do
     __v="${ L10n-zh-Hans "message.login.msg_1 BAI 对话脚本 | 项目地址: <${c4}${c34}%s${c0}>\n" "https://example.invalid"; }"
   done
-  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("l10n"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))")
+  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("l10n"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))"); BAI_BENCH_ITEM_OPS+=("300")
 
   __json='{"choices":[{"delta":{"content":"benchmark 测试文本 sample"}}]}'
   bai_bench_now_us; __t0=$__bai_bench_now_us
   for ((__i=0; __i<300; __i++));do
     bai_stream_delta_text "$__json" content
   done
-  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("stream_delta"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))")
+  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("stream_delta"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))"); BAI_BENCH_ITEM_OPS+=("300")
 
   __raw='benchmark\n测试\t文本\"quoted\"\/slash'
   bai_bench_now_us; __t0=$__bai_bench_now_us
   for ((__i=0; __i<300; __i++));do
     bai_json_unescape "$__raw" __tmp
   done
-  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("json_unescape"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))")
+  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("json_unescape"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))"); BAI_BENCH_ITEM_OPS+=("300")
 
   __json='{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_bench","function":{"name":"echo_first","arguments":"{}"}}]}}]}'
   bai_bench_now_us; __t0=$__bai_bench_now_us
@@ -11873,9 +12082,10 @@ function bai_benchmark_run_suite {
     __stream_tc_id=(); __stream_tc_name=(); __stream_tc_args=(); __stream_tc_order=()
     bai_accumulate_tool_call_delta "$__json"
   done
-  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("tool_delta"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))")
+  bai_bench_now_us; BAI_BENCH_ITEM_NAMES+=("tool_delta"); BAI_BENCH_ITEM_MS+=("$(( __bai_bench_now_us - __t0 ))"); BAI_BENCH_ITEM_OPS+=("150")
 
   bai_bench_now_us
+  bai_bench_mem_sample
   BAI_BENCHMARK_TURN_START="$__bai_bench_now_us"
 }
 
